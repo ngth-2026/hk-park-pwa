@@ -1,0 +1,183 @@
+import {
+  escapeHtml,
+  formatVacancy,
+  formatHeightLimits,
+  formatHourlyCharges,
+  formatDayNightParks,
+  formatPrivileges,
+  formatPaymentMethod,
+  formatFacility,
+  formatUpdateTime,
+} from '../utils/format.js';
+import { formatDistance } from '../utils/geo.js';
+import { buildPromoSearchUrl } from '../utils/navLinks.js';
+
+export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
+  const vac = formatVacancy(park.vacancy, park.openingStatus);
+  const heightText = formatHeightLimits(park.heightLimits);
+  const govHourly = formatHourlyCharges(park.privateCar?.hourlyCharges);
+  const { day: govDay, night: govNight } = formatDayNightParks(park.privateCar?.dayNightParks);
+  const govPrivileges = formatPrivileges(park.privateCar?.privileges);
+  const updatedTime = formatUpdateTime(vac.lastUpdate);
+  const promoUrl = buildPromoSearchUrl(park.name);
+  const itemKey = park.itemKey || `carpark:${park.parkId}`;
+
+  const custom = park.customRecord || null;
+  const hasCustomHourly = Boolean(custom?.hourly_weekday || custom?.hourly_weekend);
+  const hasCustomDayNight = Boolean(custom?.day_night_park);
+  const hasCustomPromo = Boolean(custom?.mall_promo);
+  const hasCustomNotes = Boolean(custom?.notes);
+  const hasCustomUpdated = Boolean(custom?.updated_at);
+
+  const govRefParts = [];
+  if (hasCustomHourly && govHourly) govRefParts.push(`時租：${govHourly}`);
+  if (hasCustomDayNight && govDay) govRefParts.push(`日泊：${govDay}`);
+  if (hasCustomDayNight && govNight) govRefParts.push(`夜泊：${govNight}`);
+  if (hasCustomPromo && govPrivileges) govRefParts.push(`優惠：${govPrivileges}`);
+
+  const hasAnyGovShownInline =
+    (!hasCustomHourly && Boolean(govHourly)) ||
+    (!hasCustomDayNight && Boolean(govDay || govNight)) ||
+    (!hasCustomPromo && Boolean(govPrivileges));
+
+  const hasAnyCustomShown =
+    hasCustomHourly || hasCustomDayNight || hasCustomPromo || hasCustomNotes || hasCustomUpdated;
+
+  const hasTariffBlock = hasAnyCustomShown || hasAnyGovShownInline || govRefParts.length > 0;
+
+  const facilityTags = (park.facilities || [])
+    .slice(0, 2)
+    .map((code) => {
+      const isEv = code === 'evCharger';
+      const label =
+        isEv && vac.evCount !== null ? `EV充電 (${vac.evCount}空位)` : formatFacility(code);
+      return `<span class="meta-tag ${isEv ? 'is-ev' : ''}">${escapeHtml(label)}</span>`;
+    })
+    .join('');
+
+  const paymentTags = (park.paymentMethods || [])
+    .slice(0, 3)
+    .map((code) => `<span class="meta-tag">${escapeHtml(formatPaymentMethod(code))}</span>`)
+    .join('');
+
+  const tariffRows = [];
+  if (custom?.hourly_weekday) {
+    tariffRows.push(
+      `<div class="tariff-line"><span class="tariff-key is-wide">平日</span><span class="tariff-val is-custom-val tabular-nums">${escapeHtml(custom.hourly_weekday)}</span></div>`
+    );
+  }
+  if (custom?.hourly_weekend) {
+    tariffRows.push(
+      `<div class="tariff-line"><span class="tariff-key is-wide">假日</span><span class="tariff-val is-custom-val tabular-nums">${escapeHtml(custom.hourly_weekend)}</span></div>`
+    );
+  }
+  if (custom?.day_night_park) {
+    tariffRows.push(
+      `<div class="tariff-line"><span class="tariff-key is-accent">日/夜泊</span><span class="tariff-val is-custom-val tabular-nums">${escapeHtml(custom.day_night_park)}</span></div>`
+    );
+  }
+  if (!hasCustomHourly && govHourly) {
+    tariffRows.push(
+      `<div class="tariff-line"><span class="tariff-key">時租</span><span class="tariff-val tabular-nums">${escapeHtml(govHourly)}</span></div>`
+    );
+  }
+  if (!hasCustomDayNight && govDay) {
+    tariffRows.push(
+      `<div class="tariff-line"><span class="tariff-key">日泊</span><span class="tariff-val tabular-nums">${escapeHtml(govDay)}</span></div>`
+    );
+  }
+  if (!hasCustomDayNight && govNight) {
+    tariffRows.push(
+      `<div class="tariff-line"><span class="tariff-key">夜泊</span><span class="tariff-val tabular-nums">${escapeHtml(govNight)}</span></div>`
+    );
+  }
+  if (!hasCustomPromo && govPrivileges) {
+    tariffRows.push(
+      `<div class="tariff-line"><span class="tariff-key">優惠</span><span class="tariff-promo">${escapeHtml(govPrivileges)}</span></div>`
+    );
+  }
+
+  return `
+    <article
+      class="park-card ${isSelected ? 'is-selected' : ''} ${custom ? 'has-custom-record' : ''}"
+      data-item-key="${escapeHtml(itemKey)}"
+      data-park-id="${escapeHtml(park.parkId)}"
+      role="button"
+      tabindex="0"
+      aria-pressed="${isSelected}"
+      aria-label="停車場 ${escapeHtml(park.name)}${custom ? '，個人最新記錄' : ''}，${escapeHtml(vac.text)} ${escapeHtml(vac.subLabel)}"
+    >
+      <div class="park-card-top">
+        <div class="park-heading">
+          <div class="card-type-row">
+            <span class="type-badge is-carpark">🏢 停車場</span>
+            ${custom ? '<span class="type-badge is-custom">⭐ 個人最新記錄</span>' : ''}
+            ${park.district ? `<span class="type-district">${escapeHtml(park.district)}</span>` : ''}
+          </div>
+          <h2 class="park-name">${escapeHtml(park.name)}</h2>
+          <p class="park-address">${escapeHtml(park.displayAddress || park.district || '香港')}</p>
+          <div class="park-distance-row">
+            <span class="distance-pill tabular-nums">
+              直線 ${escapeHtml(formatDistance(park.distanceMeters))} · 步行約 ${park.walkMinutes} 分鐘
+            </span>
+          </div>
+        </div>
+        <div class="vacancy-box is-${vac.tier}">
+          <span class="vacancy-num ${vac.isNumeric ? 'tabular-nums' : 'is-text'}">${escapeHtml(vac.text)}</span>
+          <span class="vacancy-label">${escapeHtml(vac.subLabel)}</span>
+        </div>
+      </div>
+
+      <div class="park-meta-tags">
+        <span class="meta-tag">${escapeHtml(heightText)}</span>
+        ${park.openingStatus === 'CLOSED' ? '<span class="meta-tag is-closed">已關閉</span>' : ''}
+        ${facilityTags}
+        ${paymentTags}
+        ${updatedTime ? `<span class="meta-tag is-time tabular-nums">更新 ${escapeHtml(updatedTime)}</span>` : ''}
+      </div>
+
+      <div class="park-tariff">
+        ${
+          hasTariffBlock
+            ? `
+          ${tariffRows.join('')}
+          ${
+            hasCustomPromo
+              ? `
+            <div class="custom-promo-box">
+              <div class="custom-promo-title">🎁 商場泊車優惠</div>
+              <div class="custom-promo-text">${escapeHtml(custom.mall_promo)}</div>
+            </div>
+          `
+              : ''
+          }
+          ${
+            govRefParts.length > 0
+              ? `
+            <details class="gov-ref-details" data-stop-card-toggle="true">
+              <summary class="gov-ref-summary" data-stop-card-toggle="true">政府參考資料</summary>
+              <div class="gov-ref-body tabular-nums">${govRefParts.map((line) => `<div>${escapeHtml(line)}</div>`).join('')}</div>
+            </details>
+          `
+              : ''
+          }
+          ${hasCustomNotes ? `<div class="custom-notes">📝 備註：${escapeHtml(custom.notes)}</div>` : ''}
+          ${hasCustomUpdated ? `<div class="custom-updated-at tabular-nums">自訂資料更新於：${escapeHtml(custom.updated_at)}</div>` : ''}
+        `
+            : `<span class="tariff-empty">政府資料暫未提供收費詳情，可按下方查詢最新收費與優惠。</span>`
+        }
+      </div>
+
+      <div class="park-card-footer">
+        <a
+          class="promo-link-btn"
+          href="${escapeHtml(promoUrl)}"
+          target="_blank"
+          rel="noopener noreferrer"
+          data-stop-card-toggle="true"
+        >🔍 查最新優惠</a>
+        <span class="select-nav-indicator">${isSelected ? '已選擇 ✓' : '選擇導航 ›'}</span>
+      </div>
+    </article>
+  `;
+}

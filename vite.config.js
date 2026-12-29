@@ -1,0 +1,12 @@
+export default {
+  base: './',
+  server: {
+    host: '0.0.0.0',
+    port: 5173,
+  },
+  build: {
+    target: 'es2020',
+    outDir: 'dist',
+    assetsDir: 'assets',
+  },
+};

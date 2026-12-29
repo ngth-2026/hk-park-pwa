@@ -1,0 +1,42 @@
+name: Update HK Parking Meters Data
+
+on:
+  schedule:
+    # 每 15 分鐘定時更新（GitHub Actions 實際排程可能延遲數分鐘；如想節省額度可改為香港日間時段，例如 '*/15 0-16 * * *'）
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-meters
+  cancel-in-progress: true
+
+jobs:
+  update-meters:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Fetch and merge Transport Department meter CSVs
+        run: node scripts/fetch-meters.mjs
+
+      - name: Commit and push if meters.json changed
+        run: |
+          if git diff --quiet public/data/meters.json; then
+            echo "No changes in public/data/meters.json."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data/meters.json
+          git commit -m "chore(data): update HK parking meters snapshot"
+          git pull --rebase
+          git push

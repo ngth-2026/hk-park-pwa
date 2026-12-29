@@ -1,0 +1,215 @@
+:root {
+  color-scheme: light dark;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang HK", "Noto Sans TC", "Helvetica Neue", Arial, sans-serif;
+
+  /* Deep-blue header tokens matching black-translucent iOS status bar */
+  --header-bg: rgba(11, 59, 117, 0.95);
+  --header-border: rgba(255, 255, 255, 0.14);
+  --header-text: #FFFFFF;
+  --header-muted: rgba(255, 255, 255, 0.78);
+  --header-btn-bg: rgba(255, 255, 255, 0.14);
+  --header-btn-border: rgba(255, 255, 255, 0.24);
+  --header-btn-active: rgba(255, 255, 255, 0.24);
+  --header-chip-bg: rgba(255, 255, 255, 0.15);
+  --header-chip-accent: #BFDBFE;
+
+  /* Light theme (default) */
+  --bg: #F2F4F7;
+  --bg-elevated: rgba(242, 244, 247, 0.88);
+  --surface: #FFFFFF;
+  --surface-subtle: #F7F9FC;
+  --surface-pressed: #ECEFF4;
+  --border: rgba(15, 23, 42, 0.09);
+  --border-strong: rgba(15, 23, 42, 0.16);
+
+  --text: #0F172A;
+  --text-secondary: #475569;
+  --text-muted: #64748B;
+
+  --primary: #0B4B94;
+  --primary-hover: #083B75;
+  --primary-soft: rgba(11, 75, 148, 0.1);
+  --primary-text: #FFFFFF;
+
+  --walk: #0F766E;
+  --walk-soft: rgba(15, 118, 110, 0.11);
+
+  --carpark-badge-bg: rgba(11, 75, 148, 0.1);
+  --carpark-badge-text: #0B4B94;
+
+  --meter-surface: #F4FBF8;
+  --meter-border: rgba(15, 118, 110, 0.22);
+  --meter-badge-bg: rgba(15, 118, 110, 0.12);
+  --meter-badge-text: #0F766E;
+
+  /* Phase 3 Custom Google Sheet tokens */
+  --custom-badge-bg: #FEF3C7;
+  --custom-badge-text: #92400E;
+  --promo-box-bg: #FFFBEB;
+  --promo-box-border: #FCD34D;
+  --promo-box-title: #92400E;
+  --promo-box-text: #451A03;
+  --notes-bg: #F1F5F9;
+  --notes-text: #334155;
+
+  --vac-high: #0D9458;
+  --vac-high-bg: rgba(13, 148, 88, 0.11);
+  --vac-low: #D97706;
+  --vac-low-bg: rgba(217, 119, 6, 0.12);
+  --vac-full: #DC2626;
+  --vac-full-bg: rgba(220, 38, 38, 0.1);
+  --vac-unknown: #64748B;
+  --vac-unknown-bg: rgba(100, 116, 139, 0.12);
+
+  --ev-color: #0284C7;
+  --ev-bg: rgba(2, 132, 199, 0.11);
+
+  --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 12px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 8px 28px rgba(15, 23, 42, 0.12);
+  --shadow-drawer: 0 -6px 32px rgba(15, 23, 42, 0.14);
+
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+
+  --container-max: 540px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --header-bg: rgba(13, 21, 32, 0.94);
+    --header-border: rgba(255, 255, 255, 0.1);
+    --header-text: #F8FAFC;
+    --header-muted: #94A3B8;
+    --header-btn-bg: rgba(255, 255, 255, 0.08);
+    --header-btn-border: rgba(255, 255, 255, 0.14);
+    --header-btn-active: rgba(255, 255, 255, 0.18);
+    --header-chip-bg: rgba(59, 155, 255, 0.16);
+    --header-chip-accent: #7CC0FF;
+
+    --bg: #0B0F14;
+    --bg-elevated: rgba(11, 15, 20, 0.88);
+    --surface: #151B23;
+    --surface-subtle: #1B232E;
+    --surface-pressed: #222C3A;
+    --border: rgba(255, 255, 255, 0.09);
+    --border-strong: rgba(255, 255, 255, 0.16);
+
+    --text: #F1F5F9;
+    --text-secondary: #CBD5E1;
+    --text-muted: #94A3B8;
+
+    --primary: #3B9BFF;
+    --primary-hover: #60AEFF;
+    --primary-soft: rgba(59, 155, 255, 0.15);
+    --primary-text: #041322;
+
+    --walk: #2DD4BF;
+    --walk-soft: rgba(45, 212, 191, 0.14);
+
+    --carpark-badge-bg: rgba(59, 155, 255, 0.16);
+    --carpark-badge-text: #60AEFF;
+
+    --meter-surface: #111F21;
+    --meter-border: rgba(45, 212, 191, 0.24);
+    --meter-badge-bg: rgba(45, 212, 191, 0.15);
+    --meter-badge-text: #5EEAD4;
+
+    --custom-badge-bg: rgba(245, 158, 11, 0.22);
+    --custom-badge-text: #FCD34D;
+    --promo-box-bg: rgba(245, 158, 11, 0.12);
+    --promo-box-border: rgba(245, 158, 11, 0.35);
+    --promo-box-title: #FCD34D;
+    --promo-box-text: #FEF3C7;
+    --notes-bg: rgba(148, 163, 184, 0.12);
+    --notes-text: #CBD5E1;
+
+    --vac-high: #22C55E;
+    --vac-high-bg: rgba(34, 197, 94, 0.15);
+    --vac-low: #F59E0B;
+    --vac-low-bg: rgba(245, 158, 11, 0.16);
+    --vac-full: #EF4444;
+    --vac-full-bg: rgba(239, 68, 68, 0.16);
+    --vac-unknown: #94A3B8;
+    --vac-unknown-bg: rgba(148, 163, 184, 0.14);
+
+    --ev-color: #38BDF8;
+    --ev-bg: rgba(56, 189, 248, 0.15);
+
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+    --shadow-md: 0 10px 32px rgba(0, 0, 0, 0.48);
+    --shadow-drawer: 0 -8px 36px rgba(0, 0, 0, 0.6);
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --header-bg: rgba(13, 21, 32, 0.94);
+  --header-border: rgba(255, 255, 255, 0.1);
+  --header-text: #F8FAFC;
+  --header-muted: #94A3B8;
+  --header-btn-bg: rgba(255, 255, 255, 0.08);
+  --header-btn-border: rgba(255, 255, 255, 0.14);
+  --header-btn-active: rgba(255, 255, 255, 0.18);
+  --header-chip-bg: rgba(59, 155, 255, 0.16);
+  --header-chip-accent: #7CC0FF;
+
+  --bg: #0B0F14;
+  --bg-elevated: rgba(11, 15, 20, 0.88);
+  --surface: #151B23;
+  --surface-subtle: #1B232E;
+  --surface-pressed: #222C3A;
+  --border: rgba(255, 255, 255, 0.09);
+  --border-strong: rgba(255, 255, 255, 0.16);
+
+  --text: #F1F5F9;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+
+  --primary: #3B9BFF;
+  --primary-hover: #60AEFF;
+  --primary-soft: rgba(59, 155, 255, 0.15);
+  --primary-text: #041322;
+
+  --walk: #2DD4BF;
+  --walk-soft: rgba(45, 212, 191, 0.14);
+
+  --carpark-badge-bg: rgba(59, 155, 255, 0.16);
+  --carpark-badge-text: #60AEFF;
+
+  --meter-surface: #111F21;
+  --meter-border: rgba(45, 212, 191, 0.24);
+  --meter-badge-bg: rgba(45, 212, 191, 0.15);
+  --meter-badge-text: #5EEAD4;
+
+  --custom-badge-bg: rgba(245, 158, 11, 0.22);
+  --custom-badge-text: #FCD34D;
+  --promo-box-bg: rgba(245, 158, 11, 0.12);
+  --promo-box-border: rgba(245, 158, 11, 0.35);
+  --promo-box-title: #FCD34D;
+  --promo-box-text: #FEF3C7;
+  --notes-bg: rgba(148, 163, 184, 0.12);
+  --notes-text: #CBD5E1;
+
+  --vac-high: #22C55E;
+  --vac-high-bg: rgba(34, 197, 94, 0.15);
+  --vac-low: #F59E0B;
+  --vac-low-bg: rgba(245, 158, 11, 0.16);
+  --vac-full: #EF4444;
+  --vac-full-bg: rgba(239, 68, 68, 0.16);
+  --vac-unknown: #94A3B8;
+  --vac-unknown-bg: rgba(148, 163, 184, 0.14);
+
+  --ev-color: #38BDF8;
+  --ev-bg: rgba(56, 189, 248, 0.15);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.28);
+  --shadow-md: 0 10px 32px rgba(0, 0, 0, 0.48);
+  --shadow-drawer: 0 -8px 36px rgba(0, 0, 0, 0.6);
+}
+
+html[data-theme="light"] {
+  color-scheme: light;
+}

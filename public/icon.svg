@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="香港泊車">
+  <defs>
+    <linearGradient id="hkBlue" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#0F4C92"/>
+      <stop offset="100%" stop-color="#072752"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#hkBlue)"/>
+  <rect x="42" y="42" width="428" height="428" rx="88" fill="none" stroke="#FFFFFF" stroke-width="16"/>
+  <path d="M177 302V90h118c40 0 66 25 66 65s-26 65-66 65h-64v82h-54zm54-126h58c16 0 26-8 26-21s-10-21-26-21h-58v42z" fill="#FFFFFF"/>
+  <path d="M156 373l20-38h160l20 38" fill="none" stroke="#FFFFFF" stroke-width="14" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="131" y="373" width="250" height="42" rx="16" fill="none" stroke="#FFFFFF" stroke-width="14"/>
+  <rect x="150" y="410" width="28" height="24" rx="8" fill="#FFFFFF"/>
+  <rect x="334" y="410" width="28" height="24" rx="8" fill="#FFFFFF"/>
+  <circle cx="172" cy="394" r="10" fill="#FFFFFF"/>
+  <circle cx="340" cy="394" r="10" fill="#FFFFFF"/>
+</svg>

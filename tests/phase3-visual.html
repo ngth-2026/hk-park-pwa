@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Phase 3 自訂 Google Sheet 覆蓋 — 視覺驗收頁</title>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand-row" style="margin-bottom: 0;">
+          <div class="brand-left">
+            <span class="brand-badge" aria-hidden="true">P</span>
+            <div>
+              <h1 class="brand-title">Phase 3 驗收測試</h1>
+              <p id="subtitle" class="brand-subtitle">模擬 CSV 覆蓋與 375px 窄螢幕檢查</p>
+            </div>
+          </div>
+          <div class="header-actions">
+            <button id="toggle-theme" class="icon-btn" type="button" aria-label="切換深淺色">◐</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main id="results" class="results-main"></main>
+    <aside id="nav-drawer" class="nav-drawer" aria-hidden="true"></aside>
+  </div>
+
+  <script type="module">
+    import '../src/styles/tokens.css';
+    import '../src/styles/main.css';
+    import { parseCustomSheetCsv, applyCustomRecords } from '../src/api/customSheet.js';
+    import { buildCarparkCardHtml } from '../src/ui/parkingCard.js';
+    import { renderNavDrawer } from '../src/ui/navDrawer.js';
+
+    const MOCK_CSV = [
+      'park_id,match_name,hourly_weekday,hourly_weekend,day_night_park,mall_promo,notes,updated_at',
+      '27,油麗商場,"平日$24, 假日$28","$30 / 小時","日泊$150 (08:00–18:00) / 夜泊$60 (23:00–07:00)","憑""即日""電子貨幣消費滿$200, 免費泊車1小時；滿$400享2小時免費（超長測試文字https://example.com/long-promo-url-check-overflow-on-iphone-375px）","入口在油塘道LG1，週末下午比較多車, 建議提前到場。",2026-12-29',
+      ',Lee Garden,"平日$38, 18:00後$30","假日$42",,"消費滿$500享2小時免費泊車, 需於禮賓部出示收據","只限利園一至三期指定商戶",2026-12-28',
+      ',禮頓,,"假日$45",,,,',
+    ].join('\r\n');
+
+    const SAMPLE_CARPARKS = [
+      {
+        parkId: '27',
+        park_id: '27',
+        name: '油麗商場停車場',
+        nameEn: 'Yau Lai Shopping Centre Carpark',
+        displayAddress: '九龍油塘油塘道9號油麗商場LG1 & LG2',
+        district: '觀塘區',
+        lat: 22.29851205,
+        lng: 114.23740089,
+        distanceMeters: 180,
+        walkMinutes: 3,
+        openingStatus: 'OPEN',
+        heightLimits: [{ height: 2 }],
+        facilities: ['evCharger', 'disabilities'],
+        paymentMethods: ['octopus'],
+        privateCar: {
+          hourlyCharges: [{ weekdays: ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'], periodStart: '00:00', periodEnd: '24:00', price: 17 }],
+          dayNightParks: [],
+          privileges: [],
+        },
+        vacancy: { vacancy_type: 'A', vacancy: 12, vacancyEV: 2, lastupdate: '2026-12-30 01:10:00' },
+      },
+      {
+        parkId: 'tdc1p1',
+        park_id: 'tdc1p1',
+        name: '利園一期停車場',
+        nameEn: 'LEE GARDEN ONE CAR PARK',
+        displayAddress: '銅鑼灣希慎道33號',
+        district: '灣仔區',
+        lat: 22.2788,
+        lng: 114.1844,
+        distanceMeters: 237,
+        walkMinutes: 4,
+        openingStatus: 'OPEN',
+        heightLimits: [{ height: 2.0 }],
+        facilities: ['evCharger'],
+        paymentMethods: ['octopus', 'visa'],
+        privateCar: { hourlyCharges: [], dayNightParks: [], privileges: [] },
+        vacancy: { vacancy_type: 'A', vacancy: 24, lastupdate: '2026-12-30 01:11:00' },
+      },
+      {
+        parkId: 'tdc1p3',
+        park_id: 'tdc1p3',
+        name: '禮頓中心停車場',
+        nameEn: 'Leighton Centre Car Park',
+        displayAddress: '銅鑼灣禮頓道77號',
+        district: '灣仔區',
+        lat: 22.2776,
+        lng: 114.1825,
+        distanceMeters: 96,
+        walkMinutes: 2,
+        openingStatus: 'OPEN',
+        heightLimits: [{ height: 1.9 }],
+        facilities: [],
+        paymentMethods: ['octopus'],
+        privateCar: { hourlyCharges: [], dayNightParks: [], privileges: [] },
+        vacancy: { vacancy_type: 'A', vacancy: 6, lastupdate: '2026-12-30 01:12:00' },
+      },
+      {
+        parkId: 'tdc1p4',
+        park_id: 'tdc1p4',
+        name: '希慎廣場停車場',
+        nameEn: 'Hysan Place Car Park',
+        displayAddress: '銅鑼灣軒尼詩道500號',
+        district: '灣仔區',
+        lat: 22.2798,
+        lng: 114.1839,
+        distanceMeters: 210,
+        walkMinutes: 4,
+        openingStatus: 'OPEN',
+        heightLimits: [{ height: 3.5 }],
+        facilities: ['evCharger'],
+        paymentMethods: ['octopus'],
+        privateCar: { hourlyCharges: [], dayNightParks: [], privileges: [] },
+        vacancy: { vacancy_type: 'A', vacancy: 54, lastupdate: '2026-12-30 01:12:00' },
+      },
+    ];
+
+    const customRows = parseCustomSheetCsv(MOCK_CSV);
+    const enriched = applyCustomRecords(SAMPLE_CARPARKS, customRows);
+    const dest = { name: '銅鑼灣時代廣場', lat: 22.27829, lng: 114.18236 };
+    let selectedKey = null;
+
+    const resultsEl = document.querySelector('#results');
+    const drawerEl = document.querySelector('#nav-drawer');
+
+    function render() {
+      const selected = enriched.find((p) => `carpark:${p.parkId}` === selectedKey) || null;
+      resultsEl.innerHTML = `
+        <div class="results-summary tabular-nums">
+          <span class="results-count">已解析 ${customRows.length} 筆模擬 CSV 記錄</span>
+          <span>375px 窄螢幕驗收</span>
+        </div>
+        <div class="cards-stack">
+          ${enriched.map((p) => buildCarparkCardHtml(p, { isSelected: `carpark:${p.parkId}` === selectedKey })).join('')}
+        </div>
+      `;
+      renderNavDrawer(drawerEl, {
+        selectedItem: selected ? { ...selected, kind: 'carpark' } : null,
+        destination: dest,
+        onClose: () => {
+          selectedKey = null;
+          render();
+        },
+      });
+    }
+
+    resultsEl.addEventListener('click', (e) => {
+      if (e.target.closest('[data-stop-card-toggle]')) return;
+      const card = e.target.closest('.park-card');
+      if (!card) return;
+      const key = card.dataset.itemKey;
+      selectedKey = selectedKey === key ? null : key;
+      render();
+    });
+
+    document.querySelector('#toggle-theme').addEventListener('click', () => {
+      const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+    });
+
+    render();
+  </script>
+</body>
+</html>
