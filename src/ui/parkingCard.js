@@ -1,8 +1,9 @@
 import {
   escapeHtml,
+  formatOpeningStatus,
   formatVacancy,
   formatHeightLimits,
-  formatHourlyCharges,
+  formatHourlyChargeDetails,
   formatDayNightParks,
   formatPrivileges,
   formatPaymentMethod,
@@ -32,6 +33,7 @@ export function isPrivateCarpark(park) {
 
 export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
   const isPrivate = isPrivateCarpark(park);
+  const openStatus = formatOpeningStatus(park.openingStatus, park.vacancy, { isPrivate });
   const vac = isPrivate
     ? {
         text: '私營場',
@@ -43,11 +45,23 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
       }
     : formatVacancy(park.vacancy, park.openingStatus);
 
+  const isCompactVacLabel = isPrivate || vac.subLabel === '無實時空位數據';
   const hasKnownHeight = Array.isArray(park.heightLimits) && park.heightLimits.length > 0;
   const heightText = formatHeightLimits(park.heightLimits);
-  const govHourly = formatHourlyCharges(park.privateCar?.hourlyCharges);
-  const { day: govDay, night: govNight } = formatDayNightParks(park.privateCar?.dayNightParks);
+
+  const hourlyDetails = formatHourlyChargeDetails(park.privateCar?.hourlyCharges);
+  const govHourly = hourlyDetails.lines.join('\n');
+  const dayNightDetails = formatDayNightParks(park.privateCar?.dayNightParks);
+  const { day: govDay, night: govNight, fullDay: govFullDay } = dayNightDetails;
   const govPrivileges = formatPrivileges(park.privateCar?.privileges);
+
+  const inlineRemarks = [
+    ...new Set([...hourlyDetails.shortRemarks, ...dayNightDetails.shortRemarks]),
+  ].slice(0, 2);
+  const collapsedRemarks = [
+    ...new Set([...hourlyDetails.detailRemarks, ...dayNightDetails.detailRemarks]),
+  ];
+
   const updatedTime = formatUpdateTime(vac.lastUpdate);
   const promoUrl = buildPromoSearchUrl(park.name);
   const parkingLUrl = buildParkingLSearchUrl(park.name);
@@ -73,16 +87,18 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
 
   const govRefParts = [];
   if (!isPrivate) {
-    if (hasCustomHourly && govHourly) govRefParts.push(`時租：${govHourly}`);
-    if (hasCustomDayNight && govDay) govRefParts.push(`日泊：${govDay}`);
-    if (hasCustomDayNight && govNight) govRefParts.push(`夜泊：${govNight}`);
+    if (hasCustomHourly && govHourly) govRefParts.push(`時租：${govHourly.replace(/\n/g, '；')}`);
+    if (hasCustomDayNight && govDay) govRefParts.push(`日泊：${govDay.replace(/\n/g, '；')}`);
+    if (hasCustomDayNight && govNight) govRefParts.push(`夜泊：${govNight.replace(/\n/g, '；')}`);
+    if (hasCustomDayNight && govFullDay) govRefParts.push(`24小時泊：${govFullDay.replace(/\n/g, '；')}`);
     if (hasCustomPromo && govPrivileges) govRefParts.push(`優惠：${govPrivileges}`);
   }
 
   const hasAnyGovShownInline =
     (!hasCustomHourly && Boolean(govHourly)) ||
-    (!hasCustomDayNight && Boolean(govDay || govNight)) ||
-    (!hasCustomPromo && Boolean(govPrivileges));
+    (!hasCustomDayNight && Boolean(govDay || govNight || govFullDay)) ||
+    (!hasCustomPromo && Boolean(govPrivileges)) ||
+    (!hasCustomHourly && !hasCustomDayNight && (inlineRemarks.length > 0 || collapsedRemarks.length > 0));
 
   const hasOsmMetaInfo =
     !hasCustomHourly && Boolean(park.osmCharge || park.osmOpeningHours);
@@ -90,12 +106,10 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
   const hasAnyCustomShown =
     hasCustomHourly || hasCustomDayNight || hasCustomPromo || hasCustomNotes || hasCustomUpdated;
 
-  const hasTariffBlock =
-    hasAnyCustomShown ||
-    hasAnyGovShownInline ||
-    govRefParts.length > 0 ||
-    hasOsmMetaInfo ||
-    hasAnyOpRuleBody;
+  const hasAnyOfficialOrCustomTariff =
+    hasAnyCustomShown || hasAnyGovShownInline || govRefParts.length > 0 || hasOsmMetaInfo;
+
+  const hasTariffBlock = hasAnyOfficialOrCustomTariff || hasAnyOpRuleBody;
 
   const facilityTags = (park.facilities || [])
     .slice(0, 2)
@@ -146,17 +160,22 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
   }
   if (!hasCustomHourly && govHourly) {
     tariffRows.push(
-      `<div class="tariff-line"><span class="tariff-key">時租</span><span class="tariff-val tabular-nums">${escapeHtml(govHourly)}</span></div>`
+      `<div class="tariff-line"><span class="tariff-key">時租</span><span class="tariff-val is-multiline tabular-nums">${escapeHtml(govHourly)}</span></div>`
     );
   }
   if (!hasCustomDayNight && govDay) {
     tariffRows.push(
-      `<div class="tariff-line"><span class="tariff-key">日泊</span><span class="tariff-val tabular-nums">${escapeHtml(govDay)}</span></div>`
+      `<div class="tariff-line"><span class="tariff-key">日泊</span><span class="tariff-val is-multiline tabular-nums">${escapeHtml(govDay)}</span></div>`
     );
   }
   if (!hasCustomDayNight && govNight) {
     tariffRows.push(
-      `<div class="tariff-line"><span class="tariff-key">夜泊</span><span class="tariff-val tabular-nums">${escapeHtml(govNight)}</span></div>`
+      `<div class="tariff-line"><span class="tariff-key">夜泊</span><span class="tariff-val is-multiline tabular-nums">${escapeHtml(govNight)}</span></div>`
+    );
+  }
+  if (!hasCustomDayNight && govFullDay) {
+    tariffRows.push(
+      `<div class="tariff-line"><span class="tariff-key is-accent">24小時泊</span><span class="tariff-val is-multiline tabular-nums">${escapeHtml(govFullDay)}</span></div>`
     );
   }
   if (!hasCustomPromo && govPrivileges) {
@@ -174,6 +193,21 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
       `<div class="tariff-line"><span class="tariff-key is-wide">時間</span><span class="tariff-val tabular-nums">${escapeHtml(park.osmOpeningHours)}</span></div>`
     );
   }
+  if (!hasCustomHourly && !hasCustomDayNight && inlineRemarks.length > 0) {
+    for (const rem of inlineRemarks) {
+      tariffRows.push(`<div class="tariff-remark">${escapeHtml(rem)}</div>`);
+    }
+  }
+
+  const collapsedRemarkHtml =
+    !hasCustomHourly && !hasCustomDayNight && collapsedRemarks.length > 0
+      ? `
+        <details class="gov-ref-details" data-stop-card-toggle="true">
+          <summary class="gov-ref-summary" data-stop-card-toggle="true">收費備註</summary>
+          <div class="gov-ref-body tabular-nums">${collapsedRemarks.map((line) => `<div>${escapeHtml(line)}</div>`).join('')}</div>
+        </details>
+      `
+      : '';
 
   const operatorRuleBoxHtml = hasAnyOpRuleBody
     ? `
@@ -203,10 +237,6 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
     park.district ||
     (isPrivate ? '私營／公眾停車場' : '香港');
 
-  const emptyNote = isPrivate
-    ? '私營場（無實時空位數據），可按下方按鈕查詢最新時租或於 Google Sheet 自訂。'
-    : '政府資料暫未提供收費詳情，可按下方查詢最新收費與優惠。';
-
   return `
     <article
       class="park-card ${isSelected ? 'is-selected' : ''} ${custom ? 'has-custom-record' : ''} ${isPrivate ? 'is-private-card' : ''}"
@@ -216,7 +246,7 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
       role="button"
       tabindex="0"
       aria-pressed="${isSelected}"
-      aria-label="${isPrivate ? '私營車場' : '停車場'} ${escapeHtml(park.name)}${custom ? '，個人最新記錄' : opBadgeLabel ? `，${escapeHtml(opBadgeLabel)}` : ''}，${escapeHtml(vac.text)} ${escapeHtml(vac.subLabel)}"
+      aria-label="${isPrivate ? '私營車場' : '停車場'} ${escapeHtml(park.name)}${custom ? '，個人最新記錄' : opBadgeLabel ? `，${escapeHtml(opBadgeLabel)}` : ''}，${escapeHtml(openStatus.label)}，${escapeHtml(vac.text)} ${escapeHtml(vac.subLabel)}"
     >
       <div class="park-card-top">
         <div class="park-heading">
@@ -233,16 +263,16 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
             </span>
           </div>
         </div>
-        <div class="vacancy-box is-${vac.tier} ${isPrivate ? 'is-private-vac' : ''}">
+        <div class="vacancy-box is-${vac.tier} ${isCompactVacLabel ? 'is-compact-label' : ''}">
           <span class="vacancy-num ${vac.isNumeric ? 'tabular-nums' : 'is-text'}">${escapeHtml(vac.text)}</span>
           <span class="vacancy-label">${escapeHtml(vac.subLabel)}</span>
         </div>
       </div>
 
       <div class="park-meta-tags">
+        <span class="meta-tag ${openStatus.cls}">${escapeHtml(openStatus.label)}</span>
         ${showHeightTag ? `<span class="meta-tag">${escapeHtml(heightText)}</span>` : ''}
         ${extraMetaTags.join('')}
-        ${!isPrivate && park.openingStatus === 'CLOSED' ? '<span class="meta-tag is-closed">已關閉</span>' : ''}
         ${facilityTags}
         ${paymentTags}
         ${updatedTime ? `<span class="meta-tag is-time tabular-nums">更新 ${escapeHtml(updatedTime)}</span>` : ''}
@@ -253,6 +283,7 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
           hasTariffBlock
             ? `
           ${tariffRows.join('')}
+          ${collapsedRemarkHtml}
           ${
             hasCustomPromo
               ? `
@@ -277,7 +308,7 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
           ${hasCustomUpdated ? `<div class="custom-updated-at tabular-nums">自訂資料更新於：${escapeHtml(custom.updated_at)}</div>` : ''}
           ${operatorRuleBoxHtml}
         `
-            : `<span class="tariff-empty">${escapeHtml(emptyNote)}</span>`
+            : '<span class="tariff-empty">暫無官方收費資料</span>'
         }
       </div>
 

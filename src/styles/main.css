@@ -841,12 +841,14 @@ body.has-nav-drawer .results-main {
   opacity: 0.92;
 }
 
-.vacancy-box.is-private-vac {
+.vacancy-box.is-private-vac,
+.vacancy-box.is-compact-label {
   min-width: 92px;
   padding: 7px 8px;
 }
 
-.vacancy-box.is-private-vac .vacancy-label {
+.vacancy-box.is-private-vac .vacancy-label,
+.vacancy-box.is-compact-label .vacancy-label {
   font-size: 10px;
   white-space: nowrap;
 }
@@ -874,10 +876,21 @@ body.has-nav-drawer .results-main {
   border-color: transparent;
 }
 
+.meta-tag.is-open {
+  color: var(--vac-high);
+  background: var(--vac-high-bg);
+  border-color: transparent;
+}
+
 .meta-tag.is-closed {
   color: var(--vac-full);
   background: var(--vac-full-bg);
   border-color: transparent;
+}
+
+.meta-tag.is-status-unknown {
+  color: var(--text-muted);
+  background: var(--surface-subtle);
 }
 
 .meta-tag.is-time {
@@ -916,6 +929,16 @@ body.has-nav-drawer .results-main {
 .tariff-val {
   color: var(--text);
   font-weight: 500;
+}
+
+.tariff-val.is-multiline {
+  white-space: pre-line;
+}
+
+.tariff-remark {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  line-height: 1.4;
 }
 
 .tariff-empty {

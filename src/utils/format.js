@@ -36,27 +36,89 @@ export function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
+function cleanRemarkText(rawRemark) {
+  return String(rawRemark || '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function classifyRemark(rawRemark, shortSet, detailSet) {
+  const cleaned = cleanRemarkText(rawRemark);
+  if (!cleaned) return;
+  if (cleaned.length <= 90 && !/^條款及細則/.test(cleaned)) {
+    shortSet.add(cleaned);
+  } else {
+    detailSet.add(cleaned);
+  }
+}
+
 /**
- * Format carpark real-time vacancy entry into display text, tier, EV count, and timestamp.
+ * Resolve carpark open/closed/unknown status badge.
+ * Live HK gov vacancy (A/B >= 0) overrides stale data=info opening_status: "CLOSED",
+ * and missing/OSM statuses never falsely display as CLOSED.
  */
-export function formatVacancy(vacancyObj, openingStatus) {
-  if (openingStatus === 'CLOSED') {
+export function formatOpeningStatus(openingStatus, vacancyObj = null, { isPrivate = false } = {}) {
+  if (isPrivate) {
     return {
-      text: '已關閉',
-      subLabel: '目前不開放',
-      tier: 'full',
-      isNumeric: false,
-      sortValue: -2,
-      evCount: null,
-      disCount: null,
-      lastUpdate: vacancyObj?.lastupdate || '',
+      code: 'UNKNOWN',
+      label: '⚪ 狀態未知（請以現場為準）',
+      cls: 'is-status-unknown',
     };
   }
 
+  const vType = vacancyObj?.vacancy_type;
+  const rawVac = Number(vacancyObj?.vacancy);
+
+  if (vType === 'C') {
+    return {
+      code: 'CLOSED',
+      label: '🔴 暫停開放／關閉',
+      cls: 'is-closed',
+    };
+  }
+
+  if ((vType === 'A' || vType === 'B') && Number.isFinite(rawVac) && rawVac >= 0) {
+    return {
+      code: 'OPEN',
+      label: '🟢 開放中',
+      cls: 'is-open',
+    };
+  }
+
+  const statusUpper = String(openingStatus || '').trim().toUpperCase();
+  if (statusUpper === 'CLOSED') {
+    return {
+      code: 'CLOSED',
+      label: '🔴 暫停開放／關閉',
+      cls: 'is-closed',
+    };
+  }
+
+  if (statusUpper === 'OPEN') {
+    return {
+      code: 'OPEN',
+      label: '🟢 開放中',
+      cls: 'is-open',
+    };
+  }
+
+  return {
+    code: 'UNKNOWN',
+    label: '⚪ 狀態未知（請以現場為準）',
+    cls: 'is-status-unknown',
+  };
+}
+
+/**
+ * Format carpark real-time vacancy entry into display text, tier, EV count, and timestamp.
+ * Never derives "已關閉" from openingStatus alone (stale gov API info records often say CLOSED).
+ */
+export function formatVacancy(vacancyObj, _openingStatus) {
   if (!vacancyObj) {
     return {
       text: '—',
-      subLabel: '暫無資料',
+      subLabel: '無實時空位數據',
       tier: 'unknown',
       isNumeric: false,
       sortValue: -1,
@@ -114,7 +176,7 @@ export function formatVacancy(vacancyObj, openingStatus) {
     }
     return {
       text: '—',
-      subLabel: '暫無資料',
+      subLabel: '無實時空位數據',
       tier: 'unknown',
       isNumeric: false,
       sortValue: -1,
@@ -128,7 +190,7 @@ export function formatVacancy(vacancyObj, openingStatus) {
   if (!Number.isFinite(rawVal) || rawVal < 0) {
     return {
       text: '—',
-      subLabel: '暫無資料',
+      subLabel: '無實時空位數據',
       tier: 'unknown',
       isNumeric: false,
       sortValue: -1,
@@ -191,6 +253,11 @@ function summarizeWeekdays(weekdays, excludePublicHoliday) {
   if (hasAll) {
     label = weekdays.includes('PH') ? '每日' : '一至日';
   } else if (
+    ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'].every((d) => weekdays.includes(d)) &&
+    weekdays.length === 6
+  ) {
+    label = '一至六';
+  } else if (
     ['MON', 'TUE', 'WED', 'THU', 'FRI'].every((d) => weekdays.includes(d)) &&
     weekdays.length === 5
   ) {
@@ -217,32 +284,61 @@ function formatPriceRange(prices) {
   return min === max ? `$${min}` : `$${min}–$${max}`;
 }
 
-export function formatHourlyCharges(hourlyCharges) {
+export function formatHourlyChargeDetails(hourlyCharges) {
   if (!Array.isArray(hourlyCharges) || hourlyCharges.length === 0) {
-    return '';
+    return { lines: [], shortRemarks: [], detailRemarks: [] };
   }
 
   const lines = [];
   const seen = new Set();
+  const shortRemarks = new Set();
+  const detailRemarks = new Set();
 
   for (const item of hourlyCharges) {
     if (!item || typeof item !== 'object') continue;
-    const price = Number(item.price);
-    const thresholdPrice = Array.isArray(item.usageThresholds)
-      ? item.usageThresholds.map((t) => Number(t.price)).filter((n) => Number.isFinite(n))
+    classifyRemark(item.remark, shortRemarks, detailRemarks);
+
+    const price = item.price !== undefined && item.price !== null && item.price !== '' ? Number(item.price) : NaN;
+    const validThresholds = Array.isArray(item.usageThresholds)
+      ? item.usageThresholds.filter(
+          (t) =>
+            t &&
+            Number.isFinite(Number(t.hours)) &&
+            Number(t.hours) > 0 &&
+            Number.isFinite(Number(t.price))
+        )
       : [];
-    const priceText = Number.isFinite(price)
-      ? `$${price}/小時`
-      : thresholdPrice.length > 0
-        ? `${formatPriceRange(thresholdPrice)}/小時`
-        : '';
+
+    let priceText = '';
+    const diffThreshold = validThresholds.find(
+      (t) => Number.isFinite(price) && Number(t.price) !== price
+    );
+    if (diffThreshold) {
+      priceText = `首${Number(diffThreshold.hours)}小時 $${Number(diffThreshold.price)}/小時，其後 $${price}/小時`;
+    } else if (Number.isFinite(price)) {
+      priceText = `$${price}/小時`;
+    } else if (validThresholds.length > 0) {
+      const range = formatPriceRange(validThresholds.map((t) => Number(t.price)));
+      priceText = range ? `${range}/小時` : '';
+    }
     if (!priceText) continue;
 
+    const usageMin = Number(item.usageMinimum);
+    if (Number.isFinite(usageMin) && usageMin > 0) {
+      if (usageMin === 0.5) {
+        priceText += '（每半小時計）';
+      } else if (usageMin > 1) {
+        priceText += `（最少${usageMin}小時）`;
+      }
+    }
+
     const days = summarizeWeekdays(item.weekdays, item.excludePublicHoliday);
-    const period =
-      item.periodStart && item.periodEnd && !(item.periodStart === '00:00' && (item.periodEnd === '24:00' || item.periodEnd === '00:00'))
-        ? ` ${item.periodStart}–${item.periodEnd}`
-        : '';
+    const isAllDay =
+      !item.periodStart ||
+      !item.periodEnd ||
+      (item.periodStart === '00:00' && (item.periodEnd === '24:00' || item.periodEnd === '00:00'));
+    const period = isAllDay ? '' : ` ${item.periodStart}–${item.periodEnd}`;
+
     const key = `${days}|${period}|${priceText}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -250,47 +346,59 @@ export function formatHourlyCharges(hourlyCharges) {
     lines.push(`${days ? `${days} ` : ''}${priceText}${period}`);
   }
 
-  if (lines.length === 0) return '';
-  if (lines.length <= 2) return lines.join('；');
+  return {
+    lines: lines.slice(0, 4),
+    shortRemarks: [...shortRemarks],
+    detailRemarks: [...detailRemarks],
+  };
+}
 
-  // If many brackets, summarize overall price range cleanly
-  const allPrices = [];
-  for (const item of hourlyCharges) {
-    const p = Number(item?.price);
-    if (Number.isFinite(p)) allPrices.push(p);
-  }
-  const range = formatPriceRange(allPrices);
-  return range ? `${range}/小時（分時段）` : lines.slice(0, 2).join('；');
+export function formatHourlyCharges(hourlyCharges) {
+  return formatHourlyChargeDetails(hourlyCharges).lines.join('\n');
 }
 
 export function formatDayNightParks(dayNightParks) {
   if (!Array.isArray(dayNightParks) || dayNightParks.length === 0) {
-    return { day: '', night: '' };
+    return { day: '', night: '', fullDay: '', shortRemarks: [], detailRemarks: [] };
   }
 
   const dayItems = [];
   const nightItems = [];
+  const fullDayItems = [];
+  const shortRemarks = new Set();
+  const detailRemarks = new Set();
 
   for (const item of dayNightParks) {
     if (!item || typeof item !== 'object') continue;
+    classifyRemark(item.remark, shortRemarks, detailRemarks);
+
     const price = Number(item.price);
     if (!Number.isFinite(price)) continue;
 
     const days = summarizeWeekdays(item.weekdays, item.excludePublicHoliday);
+    const isAllDay =
+      item.periodStart === '00:00' && (item.periodEnd === '24:00' || item.periodEnd === '00:00');
     const period =
-      item.periodStart && item.periodEnd ? `(${item.periodStart}–${item.periodEnd})` : '';
+      item.periodStart && item.periodEnd && !(item.type === '24-hours-park' && isAllDay)
+        ? `(${item.periodStart}–${item.periodEnd})`
+        : '';
     const entry = `${days ? `${days} ` : ''}$${price}${period}`;
 
     if (item.type === 'day-park') {
       if (!dayItems.includes(entry)) dayItems.push(entry);
     } else if (item.type === 'night-park') {
       if (!nightItems.includes(entry)) nightItems.push(entry);
+    } else if (item.type === '24-hours-park') {
+      if (!fullDayItems.includes(entry)) fullDayItems.push(entry);
     }
   }
 
   return {
-    day: dayItems.slice(0, 2).join('；'),
-    night: nightItems.slice(0, 2).join('；'),
+    day: dayItems.slice(0, 3).join('\n'),
+    night: nightItems.slice(0, 3).join('\n'),
+    fullDay: fullDayItems.slice(0, 3).join('\n'),
+    shortRemarks: [...shortRemarks],
+    detailRemarks: [...detailRemarks],
   };
 }
 

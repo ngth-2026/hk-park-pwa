@@ -4,6 +4,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const GOV_INFO_URL = 'https://api.data.gov.hk/v1/carpark-info-vacancy?data=info&lang=zh_TW';
 const GOV_INFO_EN_URL = 'https://api.data.gov.hk/v1/carpark-info-vacancy?data=info&lang=en_US';
+const GOV_VACANCY_URL = 'https://api.data.gov.hk/v1/carpark-info-vacancy?data=vacancy';
 
 const OVERPASS_MIRRORS = [
   'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
@@ -286,14 +287,42 @@ function backfillGovCarpark(govItem, osmItem) {
 }
 
 /**
+ * Normalize government API opening_status so stale info defaults ("CLOSED" with no openingHours)
+ * do not mislabel carparks streaming live vacancy >= 0, while leaving unknown statuses empty.
+ */
+export function normalizeGovOpeningStatus(rawStatus, openingHours, liveVacancyObj = null) {
+  const vType = liveVacancyObj?.vacancy_type;
+  const rawVac = Number(liveVacancyObj?.vacancy);
+
+  if (vType === 'C') return 'CLOSED';
+  if ((vType === 'A' || vType === 'B') && Number.isFinite(rawVac) && rawVac >= 0) {
+    return 'OPEN';
+  }
+
+  const upper = String(rawStatus || '').trim().toUpperCase();
+  if (upper === 'OPEN') return 'OPEN';
+  if (upper === 'CLOSED') {
+    return Array.isArray(openingHours) && openingHours.length > 0 ? 'CLOSED' : '';
+  }
+  return '';
+}
+
+/**
  * Pure merge, standardization, and two-stage deduplication transformer combining
  * Hong Kong government API (Source A) and OpenStreetMap (Source B).
  */
 export function buildMergedCarparksPayload(
   govInfoResults,
   osmElements,
-  { enNameMap = {}, now = new Date() } = {}
+  { enNameMap = {}, vacancyResults = [], now = new Date() } = {}
 ) {
+  const vacMap = new Map();
+  for (const row of vacancyResults || []) {
+    if (!row || row.park_Id == null) continue;
+    const pcArr = Array.isArray(row.privateCar) ? row.privateCar : [];
+    vacMap.set(String(row.park_Id), pcArr[0] || null);
+  }
+
   const govList = [];
   for (const info of govInfoResults || []) {
     if (!info || info.park_Id == null) continue;
@@ -305,6 +334,7 @@ export function buildMergedCarparksPayload(
     const privateCar = info.privateCar && typeof info.privateCar === 'object' ? info.privateCar : {};
     const spaceVal = Number(privateCar.space);
     const capacity = Number.isFinite(spaceVal) && spaceVal > 0 ? spaceVal : null;
+    const liveVac = vacMap.get(parkId) || null;
 
     govList.push({
       park_id: parkId,
@@ -321,7 +351,7 @@ export function buildMergedCarparksPayload(
       fee: '',
       charge: '',
       opening_hours: '',
-      opening_status: String(info.opening_status || 'OPEN').trim(),
+      opening_status: normalizeGovOpeningStatus(info.opening_status, info.openingHours, liveVac),
       height_limits: compactHeightLimits(info.heightLimits),
       facilities: Array.isArray(info.facilities) ? info.facilities : [],
       payment_methods: Array.isArray(info.paymentMethods) ? info.paymentMethods : [],
@@ -390,7 +420,7 @@ export function buildMergedCarparksPayload(
       fee,
       charge,
       opening_hours: String(t.opening_hours || '').trim(),
-      opening_status: 'OPEN',
+      opening_status: '',
       height_limits: maxHeight !== null ? [{ height: maxHeight }] : [],
       facilities: [],
       payment_methods: [],
@@ -505,6 +535,20 @@ async function fetchGovInfo() {
   return { results, enNameMap: enMap };
 }
 
+async function fetchGovVacancySafe() {
+  try {
+    const res = await fetch(`${GOV_VACANCY_URL}&_=${Date.now()}`, {
+      headers: { 'User-Agent': USER_AGENT },
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data?.results) ? data.results : [];
+  } catch (err) {
+    console.warn('未能讀取政府實時空位 API（將只依 info 欄位判斷開放狀態）：', err?.message || err);
+    return [];
+  }
+}
+
 async function queryOverpassMirror(url) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 30000);
@@ -549,13 +593,15 @@ async function fetchOsmElements() {
 }
 
 async function main() {
-  const [govBundle, osmElements] = await Promise.all([
+  const [govBundle, vacancyResults, osmElements] = await Promise.all([
     fetchGovInfo(),
+    fetchGovVacancySafe(),
     fetchOsmElements(),
   ]);
 
   const { payload, stats } = buildMergedCarparksPayload(govBundle.results, osmElements, {
     enNameMap: govBundle.enNameMap,
+    vacancyResults,
   });
 
   if (payload.gov_count < 100 || payload.osm_added_count < 20) {
@@ -568,6 +614,9 @@ async function main() {
   const text = JSON.stringify(payload);
   await writeFile(DEFAULT_OUTPUT_PATH, text, 'utf8');
 
+  const closedCount = payload.carparks.filter((c) => c.opening_status === 'CLOSED').length;
+  const openCount = payload.carparks.filter((c) => c.opening_status === 'OPEN').length;
+  const unknownCount = payload.carparks.filter((c) => !c.opening_status).length;
   const kb = (Buffer.byteLength(text, 'utf8') / 1024).toFixed(1);
   console.log('=== 全港停車場多來源合併報告 ===');
   console.log(`來源 A（政府 API）：${stats.govCount} 個`);
@@ -575,6 +624,7 @@ async function main() {
   console.log(`與政府清單重疊略過：${stats.govOverlapSkippedCount} 個（其中補全政府欄位：${stats.govEnrichedCount} 個）`);
   console.log(`OSM 內部重複合併：${stats.osmInternalDedupedCount} 個`);
   console.log(`最終補入 OSM 私營停車場：${stats.osmAddedCount} 個`);
+  console.log(`開放狀態分布：OPEN=${openCount} / CLOSED=${closedCount} / UNKNOWN=${unknownCount}`);
   console.log(`合併後總數：${stats.totalCount} 個（${stats.govCount} gov_api + ${stats.osmAddedCount} osm_private）`);
   console.log(`已輸出：${DEFAULT_OUTPUT_PATH}（${kb} KB，更新時間：${payload.updated_at}）`);
 }

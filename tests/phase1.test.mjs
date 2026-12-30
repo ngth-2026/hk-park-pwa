@@ -83,7 +83,7 @@ test('formatVacancy handles Type A, B, C, CLOSED, and unknown states', () => {
   assert.equal(formatVacancy({ vacancy_type: 'B', vacancy: -1 }, 'OPEN').tier, 'unknown');
 
   assert.equal(formatVacancy({ vacancy_type: 'C', vacancy: 0 }, 'OPEN').text, '暫停');
-  assert.equal(formatVacancy({ vacancy_type: 'A', vacancy: 10 }, 'CLOSED').text, '已關閉');
+  assert.equal(formatVacancy({ vacancy_type: 'A', vacancy: 10 }, 'CLOSED').text, '10');
 });
 
 test('formatHeightLimits, formatHourlyCharges, formatDayNightParks, and escapeHtml', () => {

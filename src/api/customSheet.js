@@ -273,7 +273,7 @@ export function extractStandaloneCustomCarparks(customRows, existingCarparks = [
       osmOpeningHours: '',
       lat,
       lng,
-      openingStatus: 'OPEN',
+      openingStatus: '',
       heightLimits: height ? [{ height }] : [],
       facilities: [],
       paymentMethods: [],

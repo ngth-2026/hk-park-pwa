@@ -30,7 +30,17 @@ export function renderNavDrawer(drawerEl, { selectedItem, destination, onClose }
   } else {
     const cv = formatVacancy(selectedItem.vacancy, selectedItem.openingStatus);
     vacTier = cv.tier;
-    vacBadgeText = cv.isNumeric ? `${cv.text} 空位` : cv.text;
+    if (cv.text === '暫停') {
+      vacBadgeText = '🔴 暫停開放／關閉';
+    } else if (cv.text === '0') {
+      vacBadgeText = '已滿';
+    } else if (cv.text === '—') {
+      vacBadgeText = '無實時空位數據';
+    } else if (cv.isNumeric) {
+      vacBadgeText = `空位：${cv.text}`;
+    } else {
+      vacBadgeText = cv.text;
+    }
   }
 
   const driveUrl = buildDriveNavUrl(selectedItem.lat, selectedItem.lng);
