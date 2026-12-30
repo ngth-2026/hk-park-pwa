@@ -56,6 +56,14 @@
   --notes-bg: #F1F5F9;
   --notes-text: #334155;
 
+  /* Phase 6 Operator General Rules tokens (soft indigo, secondary to custom amber) */
+  --op-badge-bg: #EEF2FF;
+  --op-badge-text: #3730A3;
+  --op-box-bg: #F8FAFF;
+  --op-box-border: rgba(79, 70, 229, 0.22);
+  --op-box-title: #3730A3;
+  --op-box-text: #334155;
+
   --vac-high: #0D9458;
   --vac-high-bg: rgba(13, 148, 88, 0.11);
   --vac-low: #D97706;
@@ -132,6 +140,13 @@
     --notes-bg: rgba(148, 163, 184, 0.12);
     --notes-text: #CBD5E1;
 
+    --op-badge-bg: rgba(129, 140, 248, 0.16);
+    --op-badge-text: #C7D2FE;
+    --op-box-bg: rgba(129, 140, 248, 0.08);
+    --op-box-border: rgba(129, 140, 248, 0.28);
+    --op-box-title: #C7D2FE;
+    --op-box-text: #CBD5E1;
+
     --vac-high: #22C55E;
     --vac-high-bg: rgba(34, 197, 94, 0.15);
     --vac-low: #F59E0B;
@@ -201,6 +216,13 @@ html[data-theme="dark"] {
   --promo-box-text: #FEF3C7;
   --notes-bg: rgba(148, 163, 184, 0.12);
   --notes-text: #CBD5E1;
+
+  --op-badge-bg: rgba(129, 140, 248, 0.16);
+  --op-badge-text: #C7D2FE;
+  --op-box-bg: rgba(129, 140, 248, 0.08);
+  --op-box-border: rgba(129, 140, 248, 0.28);
+  --op-box-title: #C7D2FE;
+  --op-box-text: #CBD5E1;
 
   --vac-high: #22C55E;
   --vac-high-bg: rgba(34, 197, 94, 0.15);

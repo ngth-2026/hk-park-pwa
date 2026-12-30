@@ -11,6 +11,7 @@ import {
 } from '../utils/format.js';
 import { formatDistance } from '../utils/geo.js';
 import { buildPromoSearchUrl, buildParkingLSearchUrl } from '../utils/navLinks.js';
+import { formatOperatorRuleBadge } from '../api/operatorRules.js';
 
 const PARKING_TYPE_LABELS = {
   'multi-storey': '多層室內',
@@ -53,6 +54,17 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
   const itemKey = park.itemKey || `carpark:${park.parkId}`;
 
   const custom = park.customRecord || null;
+  const opRule = !custom && park.operatorRule ? park.operatorRule : null;
+  const opBadgeLabel = opRule
+    ? formatOperatorRuleBadge(opRule.operator_name || opRule.operator_id)
+    : '';
+  const opSummaryPreview = opRule
+    ? opRule.promo_and_ev_rules || opRule.general_rates || opRule.tips || ''
+    : '';
+  const hasAnyOpRuleBody = Boolean(
+    opRule && (opRule.general_rates || opRule.promo_and_ev_rules || opRule.tips || opRule.updated_at)
+  );
+
   const hasCustomHourly = Boolean(custom?.hourly_weekday || custom?.hourly_weekend);
   const hasCustomDayNight = Boolean(custom?.day_night_park);
   const hasCustomPromo = Boolean(custom?.mall_promo);
@@ -79,7 +91,11 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
     hasCustomHourly || hasCustomDayNight || hasCustomPromo || hasCustomNotes || hasCustomUpdated;
 
   const hasTariffBlock =
-    hasAnyCustomShown || hasAnyGovShownInline || govRefParts.length > 0 || hasOsmMetaInfo;
+    hasAnyCustomShown ||
+    hasAnyGovShownInline ||
+    govRefParts.length > 0 ||
+    hasOsmMetaInfo ||
+    hasAnyOpRuleBody;
 
   const facilityTags = (park.facilities || [])
     .slice(0, 2)
@@ -159,6 +175,28 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
     );
   }
 
+  const operatorRuleBoxHtml = hasAnyOpRuleBody
+    ? `
+      <div class="operator-rule-box" data-stop-card-toggle="true">
+        <details class="operator-rule-details" data-stop-card-toggle="true">
+          <summary class="operator-rule-summary" data-stop-card-toggle="true">
+            <span class="operator-rule-summary-row">
+              <span class="operator-rule-summary-label">展開查看營運商通用收費與優惠</span>
+              <span class="operator-rule-caret" aria-hidden="true">▾</span>
+            </span>
+            ${opSummaryPreview ? `<span class="operator-rule-preview">${escapeHtml(opSummaryPreview)}</span>` : ''}
+          </summary>
+          <div class="operator-rule-body">
+            ${opRule.general_rates ? `<div class="operator-rule-item"><div class="operator-rule-key">💰 通用收費參考</div><div class="operator-rule-val tabular-nums">${escapeHtml(opRule.general_rates)}</div></div>` : ''}
+            ${opRule.promo_and_ev_rules ? `<div class="operator-rule-item"><div class="operator-rule-key">🎁 優惠與充電</div><div class="operator-rule-val">${escapeHtml(opRule.promo_and_ev_rules)}</div></div>` : ''}
+            ${opRule.tips ? `<div class="operator-rule-item"><div class="operator-rule-key">⚠️ 注意事項</div><div class="operator-rule-val">${escapeHtml(opRule.tips)}</div></div>` : ''}
+            ${opRule.updated_at ? `<div class="operator-rule-updated tabular-nums">通則更新於：${escapeHtml(opRule.updated_at)}</div>` : ''}
+          </div>
+        </details>
+      </div>
+    `
+    : '';
+
   const addressLine =
     park.displayAddress ||
     (park.nameEn && park.nameEn !== park.name ? park.nameEn : '') ||
@@ -178,13 +216,13 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
       role="button"
       tabindex="0"
       aria-pressed="${isSelected}"
-      aria-label="${isPrivate ? '私營車場' : '停車場'} ${escapeHtml(park.name)}${custom ? '，個人最新記錄' : ''}，${escapeHtml(vac.text)} ${escapeHtml(vac.subLabel)}"
+      aria-label="${isPrivate ? '私營車場' : '停車場'} ${escapeHtml(park.name)}${custom ? '，個人最新記錄' : opBadgeLabel ? `，${escapeHtml(opBadgeLabel)}` : ''}，${escapeHtml(vac.text)} ${escapeHtml(vac.subLabel)}"
     >
       <div class="park-card-top">
         <div class="park-heading">
           <div class="card-type-row">
             <span class="type-badge ${isPrivate ? 'is-private' : 'is-carpark'}">${isPrivate ? '🏢 私營車場' : '🏢 停車場'}</span>
-            ${custom ? '<span class="type-badge is-custom">⭐ 個人最新記錄</span>' : ''}
+            ${custom ? '<span class="type-badge is-custom">⭐ 個人最新記錄</span>' : opRule ? `<span class="type-badge is-operator">🏢 ${escapeHtml(opBadgeLabel)}</span>` : ''}
             ${park.district ? `<span class="type-district">${escapeHtml(park.district)}</span>` : ''}
           </div>
           <h2 class="park-name">${escapeHtml(park.name)}</h2>
@@ -237,6 +275,7 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
           }
           ${hasCustomNotes ? `<div class="custom-notes">📝 備註：${escapeHtml(custom.notes)}</div>` : ''}
           ${hasCustomUpdated ? `<div class="custom-updated-at tabular-nums">自訂資料更新於：${escapeHtml(custom.updated_at)}</div>` : ''}
+          ${operatorRuleBoxHtml}
         `
             : `<span class="tariff-empty">${escapeHtml(emptyNote)}</span>`
         }

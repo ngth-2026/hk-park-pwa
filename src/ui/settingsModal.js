@@ -1,19 +1,37 @@
 import { escapeHtml } from '../utils/format.js';
 import { CUSTOM_CSV_TEMPLATE } from '../api/customSheet.js';
+import { OPERATOR_RULES_CSV_TEMPLATE } from '../api/operatorRules.js';
 import { searchDestinations } from '../api/geocode.js';
-import { CUSTOM_SHEET_CSV_URL, DEFAULT_SHEET_PLACEHOLDER } from '../config.js';
+import {
+  CUSTOM_SHEET_CSV_URL,
+  DEFAULT_SHEET_PLACEHOLDER,
+  OPERATOR_RULES_CSV_URL,
+  DEFAULT_OPERATOR_RULES_PLACEHOLDER,
+} from '../config.js';
 
-function getStatusText(status, count) {
+function getStatusText(status, count, unit = '筆個人記錄') {
   switch (status) {
     case 'loaded':
-      return { text: `已套用 ${count} 筆個人記錄`, cls: 'is-high' };
+      return { text: `已套用 ${count} ${unit}`, cls: 'is-high' };
     case 'loaded_empty':
       return { text: '已讀取 CSV，但暫無有效資料列', cls: 'is-low' };
     case 'error':
-      return { text: '暫未能讀取連結，已靜默顯示現有資料', cls: 'is-full' };
+      return { text: '暫未能讀取連結，已靜默忽略', cls: 'is-full' };
     default:
-      return { text: '未設定（顯示政府及 OSM 公開資料）', cls: 'is-unknown' };
+      return { text: '未設定', cls: 'is-unknown' };
   }
+}
+
+function downloadCsvFile(filename, content) {
+  const blob = new Blob([`\uFEFF${content}`], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
 }
 
 export function renderSettingsModal(container, {
@@ -21,6 +39,9 @@ export function renderSettingsModal(container, {
   storedUrl,
   sheetStatus,
   sheetRowCount,
+  operatorRulesUrl,
+  operatorRulesStatus,
+  operatorRulesCount,
   onSave,
   onClear,
   onClose,
@@ -31,10 +52,15 @@ export function renderSettingsModal(container, {
     return;
   }
 
-  const badge = getStatusText(sheetStatus, sheetRowCount);
+  const badge = getStatusText(sheetStatus, sheetRowCount, '筆個人記錄');
+  const opBadge = getStatusText(operatorRulesStatus, operatorRulesCount, '條通則');
   const configDefault =
     CUSTOM_SHEET_CSV_URL && CUSTOM_SHEET_CSV_URL !== DEFAULT_SHEET_PLACEHOLDER
       ? CUSTOM_SHEET_CSV_URL
+      : '';
+  const opConfigDefault =
+    OPERATOR_RULES_CSV_URL && OPERATOR_RULES_CSV_URL !== DEFAULT_OPERATOR_RULES_PLACEHOLDER
+      ? OPERATOR_RULES_CSV_URL
       : '';
 
   container.innerHTML = `
@@ -47,11 +73,11 @@ export function renderSettingsModal(container, {
 
         <div class="settings-body">
           <div class="settings-status-row">
-            <span class="settings-label">目前狀態</span>
+            <span class="settings-label">商場精準記錄（data）</span>
             <span class="nav-drawer-badge ${badge.cls}">${escapeHtml(badge.text)}</span>
           </div>
 
-          <label for="sheet-url-input" class="settings-field-label">Google Sheet CSV 連結</label>
+          <label for="sheet-url-input" class="settings-field-label">Google Sheet CSV 連結（data 分頁）</label>
           <input
             id="sheet-url-input"
             class="settings-input"
@@ -60,13 +86,29 @@ export function renderSettingsModal(container, {
             placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv"
             value="${escapeHtml(storedUrl || configDefault)}"
           >
+
+          <div class="settings-status-row">
+            <span class="settings-label">營運商通用規則（operator_rules）</span>
+            <span class="nav-drawer-badge ${opBadge.cls}">${escapeHtml(opBadge.text)}</span>
+          </div>
+
+          <label for="operator-rules-url-input" class="settings-field-label">6 大營運商通用規則 CSV 連結</label>
+          <input
+            id="operator-rules-url-input"
+            class="settings-input"
+            type="url"
+            inputmode="url"
+            placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?gid=...&single=true&output=csv"
+            value="${escapeHtml(operatorRulesUrl || opConfigDefault)}"
+          >
+
           <p class="settings-hint">
-            於 Google Sheet 點選「檔案 → 共用 → 發布至網絡 → 逗號分隔值 (.csv)」，將連結貼上即可覆蓋收費或<strong>新增任何私營車場</strong>。連結僅儲存在此手機本機，或寫入 <code>src/config.js</code>。
+            於 Google Sheet 點選「檔案 → 共用 → 發布至網絡 → 選擇分頁 → 逗號分隔值 (.csv)」。精準商場記錄優先於營運商通則；連結僅儲存在此手機本機，或寫入 <code>src/config.js</code>。
           </p>
 
           <div class="settings-actions">
             <button id="settings-save-btn" class="action-btn" type="button">儲存並重新讀取</button>
-            <button id="settings-clear-btn" class="action-btn is-secondary" type="button">清除連結</button>
+            <button id="settings-clear-btn" class="action-btn is-secondary" type="button">清除覆蓋</button>
           </div>
 
           <details class="coord-helper-details" id="coord-helper-details">
@@ -88,9 +130,13 @@ export function renderSettingsModal(container, {
           </details>
 
           <div class="settings-template-section">
-            <div class="settings-template-title">基本 8 欄（支援舊表）＋ 選填 5 欄（新增私營車場）</div>
+            <div class="settings-template-title">data 分頁：基本 8 欄 ＋ 選填 5 欄（新增私營車場）</div>
             <code class="settings-code">park_id,match_name,hourly_weekday,hourly_weekend,day_night_park,mall_promo,notes,updated_at,lat,lng,address,height_limit,operator</code>
-            <button id="settings-download-tpl-btn" class="tpl-download-btn" type="button">下載 CSV 範本檔案（含新增私營車場範例）</button>
+            <button id="settings-download-tpl-btn" class="tpl-download-btn" type="button">下載 data CSV 範本檔案</button>
+
+            <div class="settings-template-title" style="margin-top: 6px;">operator_rules 分頁：固定 7 欄</div>
+            <code class="settings-code">operator_id,operator_name,match_keywords,general_rates,promo_and_ev_rules,tips,updated_at</code>
+            <button id="settings-download-op-tpl-btn" class="tpl-download-btn" type="button">下載 operator_rules 7 欄 CSV 範本</button>
           </div>
         </div>
       </div>
@@ -99,6 +145,7 @@ export function renderSettingsModal(container, {
 
   const backdrop = container.querySelector('#settings-backdrop');
   const input = container.querySelector('#sheet-url-input');
+  const opInput = container.querySelector('#operator-rules-url-input');
   const coordForm = container.querySelector('#coord-search-form');
   const coordInput = container.querySelector('#coord-query-input');
   const coordResults = container.querySelector('#coord-results');
@@ -109,7 +156,10 @@ export function renderSettingsModal(container, {
   });
 
   container.querySelector('#settings-save-btn')?.addEventListener('click', () => {
-    onSave(input?.value || '');
+    onSave({
+      customUrl: input?.value || '',
+      operatorRulesUrl: opInput?.value || '',
+    });
   });
 
   container.querySelector('#settings-clear-btn')?.addEventListener('click', () => {
@@ -117,15 +167,11 @@ export function renderSettingsModal(container, {
   });
 
   container.querySelector('#settings-download-tpl-btn')?.addEventListener('click', () => {
-    const blob = new Blob([`\uFEFF${CUSTOM_CSV_TEMPLATE}`], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'hk-park-custom-template.csv';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    downloadCsvFile('hk-park-custom-template.csv', CUSTOM_CSV_TEMPLATE);
+  });
+
+  container.querySelector('#settings-download-op-tpl-btn')?.addEventListener('click', () => {
+    downloadCsvFile('hk-park-operator-rules-template.csv', OPERATOR_RULES_CSV_TEMPLATE);
   });
 
   coordForm?.addEventListener('submit', async (e) => {

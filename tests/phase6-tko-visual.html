@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>將軍澳營運商通用規則 — 視覺驗收頁</title>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="app-header">
+      <div class="header-inner">
+        <div class="brand-row" style="margin-bottom: 0;">
+          <div class="brand-left">
+            <span class="brand-badge" aria-hidden="true">P</span>
+            <div>
+              <h1 class="brand-title">將軍澳通則驗收</h1>
+              <p id="subtitle" class="brand-subtitle">正在載入將軍澳停車場…</p>
+            </div>
+          </div>
+          <div class="header-actions">
+            <button id="toggle-theme" class="icon-btn" type="button" aria-label="切換深淺色">◐</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main id="results" class="results-main"></main>
+    <aside id="nav-drawer" class="nav-drawer" aria-hidden="true"></aside>
+  </div>
+
+  <script type="module">
+    import '../src/styles/tokens.css';
+    import '../src/styles/main.css';
+    import { parseCustomSheetCsv, applyCustomRecords } from '../src/api/customSheet.js';
+    import { OPERATOR_RULES_CSV_TEMPLATE, parseOperatorRulesCsv, applyOperatorRules } from '../src/api/operatorRules.js';
+    import { buildCarparkCardHtml } from '../src/ui/parkingCard.js';
+    import { renderNavDrawer } from '../src/ui/navDrawer.js';
+    import { haversineMeters, estimateWalk } from '../src/utils/geo.js';
+
+    const TKO_CENTER = { name: '將軍澳站', lat: 22.3075, lng: 114.2595 };
+
+    const TKO_DATA_CSV = [
+      'park_id,match_name,hourly_weekday,hourly_weekend,day_night_park,mall_promo,notes,updated_at',
+      ',PopCorn,$20/hr,$20/hr,夜泊 $100（星期一至五非公眾假期 20:00-08:00）,平日滿$200免2小時；六日及假滿$400免2小時,只適用B2層停車場,2026-12-30',
+      ',將軍澳中心,$20/hr,$22/hr,12小時室內$110,"The Point 會員平日滿$300免2小時, 六日及假滿$400免2小時",支援免觸式泊車,2026-12-30',
+      ',東港城,$20/hr,$22/hr,港鐵轉乘泊車優惠 $10/hr,The Point 會員平日滿$300免2小時,B1層設EV充電位,2026-12-30',
+      ',天晉滙,$22/hr,$24/hr,,消費滿$300免1小時,,2026-12-30',
+    ].join('\n');
+
+    const resultsEl = document.querySelector('#results');
+    const drawerEl = document.querySelector('#nav-drawer');
+    const subtitleEl = document.querySelector('#subtitle');
+    let selectedKey = null;
+    let items = [];
+
+    function render() {
+      const exactCount = items.filter((i) => i.customRecord).length;
+      const opCount = items.filter((i) => !i.customRecord && i.operatorRule).length;
+      subtitleEl.textContent = `將軍澳 ${items.length} 場 · ⭐${exactCount} · 通則${opCount}`;
+
+      resultsEl.innerHTML = `
+        <div class="results-summary tabular-nums">
+          <span class="results-count">1.5km 內：⭐ ${exactCount} 精準 · 🏢 ${opCount} 通則</span>
+          <span>將軍澳站周邊</span>
+        </div>
+        <div class="cards-stack">
+          ${items.map((park) => buildCarparkCardHtml(park, { isSelected: park.itemKey === selectedKey })).join('')}
+        </div>
+      `;
+
+      const selectedItem = items.find((i) => i.itemKey === selectedKey) || null;
+      renderNavDrawer(drawerEl, {
+        selectedItem,
+        destination: TKO_CENTER,
+        onClose() {
+          selectedKey = null;
+          render();
+        },
+      });
+    }
+
+    resultsEl.addEventListener('click', (e) => {
+      if (e.target.closest('[data-stop-card-toggle]')) return;
+      const card = e.target.closest('.park-card');
+      if (!card) return;
+      selectedKey = selectedKey === card.dataset.itemKey ? null : card.dataset.itemKey;
+      render();
+    });
+
+    document.querySelector('#toggle-theme').addEventListener('click', () => {
+      const html = document.documentElement;
+      html.setAttribute('data-theme', html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+    });
+
+    const resp = await fetch('/data/carparks_merged.json');
+    const merged = await resp.json();
+    const nearby = merged.carparks
+      .map((c) => {
+        const distanceMeters = haversineMeters(TKO_CENTER.lat, TKO_CENTER.lng, c.lat, c.lng);
+        const { walkMeters, walkMinutes } = estimateWalk(distanceMeters);
+        return {
+          source: c.source,
+          parkId: c.park_id,
+          park_id: c.park_id,
+          itemKey: `carpark:${c.park_id}`,
+          name: c.name,
+          nameEn: c.name_en,
+          operator: c.operator,
+          parkingType: c.parking_type,
+          fee: c.fee,
+          capacity: c.capacity,
+          displayAddress: c.address,
+          district: c.district,
+          lat: c.lat,
+          lng: c.lng,
+          openingStatus: c.opening_status || 'OPEN',
+          heightLimits: c.height_limits || [],
+          facilities: c.facilities || [],
+          paymentMethods: c.payment_methods || [],
+          privateCar: c.private_car || { hourlyCharges: [], dayNightParks: [], privileges: [] },
+          vacancy: c.source === 'gov_api' ? { vacancy_type: 'A', vacancy: 15, lastupdate: '2026-12-30 10:00:00' } : null,
+          distanceMeters,
+          walkMeters,
+          walkMinutes,
+        };
+      })
+      .filter((c) => c.distanceMeters <= 1500)
+      .sort((a, b) => a.distanceMeters - b.distanceMeters);
+
+    const customRows = parseCustomSheetCsv(TKO_DATA_CSV);
+    const opRules = parseOperatorRulesCsv(OPERATOR_RULES_CSV_TEMPLATE);
+    items = applyOperatorRules(applyCustomRecords(nearby, customRows), opRules);
+    render();
+  </script>
+</body>
+</html>

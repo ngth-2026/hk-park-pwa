@@ -53,6 +53,17 @@ park_id,match_name,hourly_weekday,hourly_weekend,day_night_park,mall_promo,notes
 
 在 Google Sheet 點選：**檔案 → 共用 → 發布至網絡** → 選擇工作表並將格式改為 **逗號分隔值 (.csv)** → 複製產生的網址，貼到 App 右上角 **⚙️ 設定**（或寫入 `src/config.js` 的 `CUSTOM_SHEET_CSV_URL`）。
 
+### 3. 6 大營運商通用規則（`operator_rules` 分頁，選填補底）
+
+若未命中 `data` 分頁的單一商場精準記錄，可發布另一個 `operator_rules` 分頁為 CSV，填入 `src/config.js` 的 `OPERATOR_RULES_CSV_URL`（或於 App 右上角 **⚙️ 設定** 貼上）：
+
+```text
+operator_id,operator_name,match_keywords,general_rates,promo_and_ev_rules,tips,updated_at
+```
+
+- `match_keywords` 以 `|` 分隔多個關鍵字（不分大小寫），會比對停車場中文名、英文名、營運商與地址。
+- 卡片會以柔和徽章（如 `🏢 領展通用規則`）及預設折疊的提示框呈現；已顯示 `⭐ 個人最新記錄` 的商場不會重複顯示通則。
+
 ---
 
 ## GitHub Actions 自動化流程

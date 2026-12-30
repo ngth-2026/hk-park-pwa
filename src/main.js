@@ -12,6 +12,7 @@ import {
   applyCustomRecords,
   extractStandaloneCustomCarparks,
 } from './api/customSheet.js';
+import { loadOperatorRules, applyOperatorRules } from './api/operatorRules.js';
 import { HOT_LANDMARKS } from './api/geocode.js';
 import { haversineMeters, estimateWalk, formatDistance } from './utils/geo.js';
 import {
@@ -30,6 +31,8 @@ import {
   saveRadius,
   loadCustomSheetUrl,
   saveCustomSheetUrl,
+  loadOperatorRulesUrl,
+  saveOperatorRulesUrl,
 } from './utils/storage.js';
 import { mountSearchBar } from './ui/searchBar.js';
 import { renderFilterBar } from './ui/filterBar.js';
@@ -48,6 +51,9 @@ const state = {
   customRows: [],
   customSheetStatus: 'unconfigured', // 'unconfigured' | 'loaded' | 'loaded_empty' | 'error'
   customSheetUrl: loadCustomSheetUrl(),
+  operatorRules: [],
+  operatorRulesStatus: 'unconfigured',
+  operatorRulesUrl: loadOperatorRulesUrl(),
   settingsOpen: false,
   loadingData: true,
   mergedError: '',
@@ -92,7 +98,7 @@ function rebuildCarparks() {
   const withVacancy = attachLiveVacancy(state.mergedCarparks, state.vacancyResults);
   const enriched = applyCustomRecords(withVacancy, state.customRows);
   const standalone = extractStandaloneCustomCarparks(state.customRows, withVacancy);
-  state.carparks = [...enriched, ...standalone];
+  state.carparks = applyOperatorRules([...enriched, ...standalone], state.operatorRules);
 }
 
 function applyTheme(theme) {
@@ -287,33 +293,52 @@ function renderSettings() {
     storedUrl: state.customSheetUrl,
     sheetStatus: state.customSheetStatus,
     sheetRowCount: state.customRows.length,
-    async onSave(rawUrl) {
-      const cleaned = rawUrl.trim();
-      state.customSheetUrl = cleaned;
-      saveCustomSheetUrl(cleaned);
-      const sheetRes = await loadCustomSheet(cleaned);
+    operatorRulesUrl: state.operatorRulesUrl,
+    operatorRulesStatus: state.operatorRulesStatus,
+    operatorRulesCount: state.operatorRules.length,
+    async onSave({ customUrl, operatorRulesUrl }) {
+      const cleanedCustom = String(customUrl || '').trim();
+      const cleanedOp = String(operatorRulesUrl || '').trim();
+      state.customSheetUrl = cleanedCustom;
+      state.operatorRulesUrl = cleanedOp;
+      saveCustomSheetUrl(cleanedCustom);
+      saveOperatorRulesUrl(cleanedOp);
+
+      const [sheetRes, opRes] = await Promise.all([
+        loadCustomSheet(cleanedCustom),
+        loadOperatorRules(cleanedOp),
+      ]);
       state.customRows = sheetRes.rows;
       state.customSheetStatus = sheetRes.status;
+      state.operatorRules = opRes.rules;
+      state.operatorRulesStatus = opRes.status;
       rebuildCarparks();
       renderAll();
-      if (sheetRes.status === 'loaded') {
-        showToast(`已載入 ${sheetRes.rows.length} 筆個人記錄`);
-      } else if (sheetRes.status === 'unconfigured') {
-        showToast('已重設為預設公開資料');
-      } else if (sheetRes.status === 'loaded_empty') {
-        showToast('已讀取 CSV，但暫無有效資料');
-      } else {
-        showToast('未能讀取該連結，已保持顯示現有資料');
-      }
+
+      const parts = [];
+      if (sheetRes.status === 'loaded') parts.push(`${sheetRes.rows.length} 筆精準記錄`);
+      else if (sheetRes.status === 'error') parts.push('data 連結讀取失敗');
+      if (opRes.status === 'loaded') parts.push(`${opRes.rules.length} 條營運商通則`);
+      else if (opRes.status === 'error') parts.push('operator_rules 連結讀取失敗');
+
+      showToast(parts.length > 0 ? `已更新：${parts.join('、')}` : '已儲存設定');
     },
-    onClear() {
+    async onClear() {
       state.customSheetUrl = '';
+      state.operatorRulesUrl = '';
       saveCustomSheetUrl('');
-      state.customRows = [];
-      state.customSheetStatus = 'unconfigured';
+      saveOperatorRulesUrl('');
+      const [sheetRes, opRes] = await Promise.all([
+        loadCustomSheet(''),
+        loadOperatorRules(''),
+      ]);
+      state.customRows = sheetRes.rows;
+      state.customSheetStatus = sheetRes.status;
+      state.operatorRules = opRes.rules;
+      state.operatorRulesStatus = opRes.status;
       rebuildCarparks();
       renderAll();
-      showToast('已清除 Google Sheet 連結');
+      showToast('已清除本機覆蓋連結（重設為 config.js 預設值）');
     },
     onClose() {
       state.settingsOpen = false;
@@ -574,16 +599,23 @@ async function refreshData({ notifySuccess = false } = {}) {
   refreshBtn.classList.add('is-spinning');
   updateSubtitle();
 
-  const [mergedSettled, vacSettled, meterSettled, sheetSettled] = await Promise.allSettled([
-    loadMergedCarparks(),
-    fetchCarparkVacancy(),
-    loadMeters(),
-    loadCustomSheet(state.customSheetUrl),
-  ]);
+  const [mergedSettled, vacSettled, meterSettled, sheetSettled, opRulesSettled] =
+    await Promise.allSettled([
+      loadMergedCarparks(),
+      fetchCarparkVacancy(),
+      loadMeters(),
+      loadCustomSheet(state.customSheetUrl),
+      loadOperatorRules(state.operatorRulesUrl),
+    ]);
 
   if (sheetSettled.status === 'fulfilled') {
     state.customRows = sheetSettled.value.rows;
     state.customSheetStatus = sheetSettled.value.status;
+  }
+
+  if (opRulesSettled.status === 'fulfilled') {
+    state.operatorRules = opRulesSettled.value.rules;
+    state.operatorRulesStatus = opRulesSettled.value.status;
   }
 
   if (mergedSettled.status === 'fulfilled') {

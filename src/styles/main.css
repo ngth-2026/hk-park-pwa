@@ -1411,6 +1411,114 @@ html[data-theme="dark"] .toast {
   color: var(--text-muted);
 }
 
+/* Phase 6: 6 Major Operator General Rules (secondary fallback box) */
+.type-badge.is-operator {
+  background: var(--op-badge-bg);
+  color: var(--op-badge-text);
+}
+
+.operator-rule-box {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--op-box-bg);
+  border: 1px solid var(--op-box-border);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.operator-rule-details {
+  min-width: 0;
+}
+
+.operator-rule-summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  user-select: none;
+  min-width: 0;
+}
+
+.operator-rule-summary::-webkit-details-marker {
+  display: none;
+}
+
+.operator-rule-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.operator-rule-summary-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--op-box-title);
+}
+
+.operator-rule-caret {
+  font-size: 12px;
+  color: var(--op-box-title);
+  flex-shrink: 0;
+  transition: transform 0.16s ease;
+}
+
+.operator-rule-details[open] .operator-rule-caret {
+  transform: rotate(180deg);
+}
+
+.operator-rule-preview {
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--op-box-text);
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.operator-rule-details[open] .operator-rule-preview {
+  display: none;
+}
+
+.operator-rule-body {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--op-box-border);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.operator-rule-item {
+  min-width: 0;
+}
+
+.operator-rule-key {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--op-box-title);
+  margin-bottom: 1px;
+}
+
+.operator-rule-val {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--op-box-text);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.operator-rule-updated {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 /* Phase 3: Settings Modal */
 .modal-backdrop {
   position: fixed;

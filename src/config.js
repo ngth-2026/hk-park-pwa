@@ -5,3 +5,10 @@
  */
 export const CUSTOM_SHEET_CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vQ9oyW_oFeWLWDCt0teImg_kKerpgiIHxnIrZ_bJOhawNXWlAgE6d4IpgpnzIxX3NGgfuKuYr42ixq-/pub?gid=0&single=true&output=csv";
 export const DEFAULT_SHEET_PLACEHOLDER = "YOUR_GOOGLE_SHEET_CSV_URL";
+
+/**
+ * 6 大營運商通用規則（operator_rules 分頁）CSV 連結。
+ * 留空或保持預設字串時，會自動靜默忽略，不影響主清單顯示。
+ */
+export const OPERATOR_RULES_CSV_URL = "YOUR_OPERATOR_RULES_CSV_URL";
+export const DEFAULT_OPERATOR_RULES_PLACEHOLDER = "YOUR_OPERATOR_RULES_CSV_URL";

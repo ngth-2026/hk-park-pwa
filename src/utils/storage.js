@@ -3,6 +3,7 @@ const KEYS = {
   theme: 'hk_park_theme_v1',
   radius: 'hk_park_radius_v1',
   customSheetUrl: 'hk_park_custom_sheet_url_v1',
+  operatorRulesUrl: 'hk_park_operator_rules_url_v1',
 };
 
 const MAX_RECENT = 6;
@@ -102,6 +103,28 @@ export function saveCustomSheetUrl(url) {
       window.localStorage.removeItem(KEYS.customSheetUrl);
     } else {
       window.localStorage.setItem(KEYS.customSheetUrl, trimmed);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function loadOperatorRulesUrl() {
+  try {
+    const val = window.localStorage.getItem(KEYS.operatorRulesUrl);
+    return val ? val.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveOperatorRulesUrl(url) {
+  try {
+    const trimmed = String(url || '').trim();
+    if (!trimmed) {
+      window.localStorage.removeItem(KEYS.operatorRulesUrl);
+    } else {
+      window.localStorage.setItem(KEYS.operatorRulesUrl, trimmed);
     }
   } catch {
     // ignore
