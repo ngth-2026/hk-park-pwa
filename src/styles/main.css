@@ -439,7 +439,14 @@ button {
   gap: 8px;
   overflow-x: auto;
   scrollbar-width: none;
-  padding-bottom: 2px;
+  padding-bottom: 1px;
+}
+
+.filter-row.is-toggles {
+  flex-wrap: wrap;
+  overflow-x: visible;
+  gap: 7px;
+  padding-bottom: 0;
 }
 
 .filter-row::-webkit-scrollbar {
@@ -834,6 +841,16 @@ body.has-nav-drawer .results-main {
   opacity: 0.92;
 }
 
+.vacancy-box.is-private-vac {
+  min-width: 92px;
+  padding: 7px 8px;
+}
+
+.vacancy-box.is-private-vac .vacancy-label {
+  font-size: 10px;
+  white-space: nowrap;
+}
+
 .park-meta-tags {
   display: flex;
   flex-wrap: wrap;
@@ -917,24 +934,34 @@ body.has-nav-drawer .results-main {
 .park-card-footer {
   margin-top: 12px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
+}
+
+.card-quick-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
 }
 
 .promo-link-btn {
-  min-height: 40px;
-  padding: 0 13px;
+  min-height: 38px;
+  padding: 0 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--surface-subtle);
   color: var(--text);
   text-decoration: none;
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
+  white-space: nowrap;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   transition: background-color 0.15s ease;
 }
 
@@ -943,7 +970,7 @@ body.has-nav-drawer .results-main {
 }
 
 .select-nav-indicator {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 700;
   color: var(--primary);
   display: inline-flex;
@@ -951,6 +978,8 @@ body.has-nav-drawer .results-main {
   gap: 4px;
   padding: 6px 10px;
   border-radius: var(--radius-pill);
+  margin-left: auto;
+  white-space: nowrap;
 }
 
 .park-card.is-selected .select-nav-indicator,

@@ -2,7 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { hk80ToWgs84, haversineMeters, estimateWalk, formatDistance } from '../src/utils/geo.js';
-import { buildDriveNavUrl, buildWalkNavUrl, buildPromoSearchUrl } from '../src/utils/navLinks.js';
+import {
+  buildDriveNavUrl,
+  buildWalkNavUrl,
+  buildPromoSearchUrl,
+  buildParkingLSearchUrl,
+} from '../src/utils/navLinks.js';
 import {
   formatVacancy,
   formatHeightLimits,
@@ -36,7 +41,7 @@ test('haversineMeters and estimateWalk compute accurate HK distances and walk mi
   assert.equal(formatDistance(1234), '1.23km');
 });
 
-test('navLinks generate exact Google Maps Universal Links and promo search URL', () => {
+test('navLinks generate exact Google Maps Universal Links and cross-platform search URLs', () => {
   assert.equal(
     buildDriveNavUrl(22.27829, 114.18236),
     'https://www.google.com/maps/dir/?api=1&destination=22.27829,114.18236&travelmode=driving'
@@ -47,7 +52,11 @@ test('navLinks generate exact Google Maps Universal Links and promo search URL',
   );
   assert.equal(
     buildPromoSearchUrl('時代廣場停車場'),
-    `https://www.google.com/search?q=${encodeURIComponent('時代廣場停車場 泊車優惠')}`
+    `https://www.google.com/search?q=${encodeURIComponent('時代廣場停車場 泊車優惠 時租')}`
+  );
+  assert.equal(
+    buildParkingLSearchUrl('時代廣場停車場'),
+    `https://www.google.com/search?q=${encodeURIComponent('site:parkingl.com OR site:parkbin.hk 時代廣場停車場')}`
   );
 });
 

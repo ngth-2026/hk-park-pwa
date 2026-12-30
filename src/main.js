@@ -1,8 +1,11 @@
 import './styles/tokens.css';
 import './styles/main.css';
 
-import { loadAllCarparks } from './api/carpark.js';
-import { loadPrivateCarparks, dedupePrivateAgainstGov } from './api/privateCarpark.js';
+import {
+  loadMergedCarparks,
+  fetchCarparkVacancy,
+  attachLiveVacancy,
+} from './api/carpark.js';
 import { loadMeters } from './api/meters.js';
 import {
   loadCustomSheet,
@@ -30,25 +33,25 @@ import {
 } from './utils/storage.js';
 import { mountSearchBar } from './ui/searchBar.js';
 import { renderFilterBar } from './ui/filterBar.js';
-import { buildCarparkCardHtml } from './ui/parkingCard.js';
+import { buildCarparkCardHtml, isPrivateCarpark } from './ui/parkingCard.js';
 import { buildMeterCardHtml } from './ui/meterCard.js';
 import { renderNavDrawer } from './ui/navDrawer.js';
 import { renderSettingsModal } from './ui/settingsModal.js';
 
 const state = {
-  govCarparks: [],
-  privateCarparks: [],
+  mergedCarparks: [],
+  vacancyResults: [],
+  mergedUpdatedAt: '',
   carparks: [],
   meters: [],
   metersUpdatedAt: '',
-  privateUpdatedAt: '',
   customRows: [],
   customSheetStatus: 'unconfigured', // 'unconfigured' | 'loaded' | 'loaded_empty' | 'error'
   customSheetUrl: loadCustomSheetUrl(),
   settingsOpen: false,
   loadingData: true,
-  carparkError: '',
-  privateError: '',
+  mergedError: '',
+  vacancyError: '',
   meterError: '',
   fetchedAt: null,
   destination: null,
@@ -85,14 +88,10 @@ function showToast(message) {
   }, 2600);
 }
 
-function rebuildMergedCarparks() {
-  const dedupedPrivate = dedupePrivateAgainstGov(state.govCarparks, state.privateCarparks);
-  const baseCarparks = [
-    ...state.govCarparks.map((p) => ({ ...p, sourceType: p.sourceType || 'gov' })),
-    ...dedupedPrivate,
-  ];
-  const enriched = applyCustomRecords(baseCarparks, state.customRows);
-  const standalone = extractStandaloneCustomCarparks(state.customRows, baseCarparks);
+function rebuildCarparks() {
+  const withVacancy = attachLiveVacancy(state.mergedCarparks, state.vacancyResults);
+  const enriched = applyCustomRecords(withVacancy, state.customRows);
+  const standalone = extractStandaloneCustomCarparks(state.customRows, withVacancy);
   state.carparks = [...enriched, ...standalone];
 }
 
@@ -149,7 +148,7 @@ function getNearbyItems() {
       const distanceMeters = haversineMeters(dLat, dLng, park.lat, park.lng);
       if (distanceMeters > state.radius) continue;
 
-      const isPrivate = park.sourceType === 'osm' || park.sourceType === 'custom';
+      const isPrivate = isPrivateCarpark(park);
       const vac = isPrivate
         ? { sortValue: -1 }
         : formatVacancy(park.vacancy, park.openingStatus);
@@ -202,10 +201,13 @@ function getNearbyItems() {
 
 function buildErrorBanners() {
   const banners = [];
-  if (state.carparkError && (state.mode === 'all' || state.mode === 'carpark')) {
-    const suffix = state.privateCarparks.length > 0 ? '（已顯示私營車場）' : '';
+  if (state.mergedError && (state.mode === 'all' || state.mode === 'carpark')) {
     banners.push(
-      `<div class="error-banner"><span>政府停車場即時資料未能連線${suffix}</span><button class="retry-load-btn" type="button">重試</button></div>`
+      `<div class="error-banner"><span>合併停車場名單未能載入（${escapeHtml(state.mergedError)}）</span><button class="retry-load-btn" type="button">重試</button></div>`
+    );
+  } else if (state.vacancyError && (state.mode === 'all' || state.mode === 'carpark')) {
+    banners.push(
+      '<div class="error-banner"><span>政府實時空位 API 暫未能連線（仍顯示已合併停車場名單）</span><button class="retry-load-btn" type="button">重試</button></div>'
     );
   }
   if (state.meterError && (state.mode === 'all' || state.mode === 'meter')) {
@@ -292,7 +294,7 @@ function renderSettings() {
       const sheetRes = await loadCustomSheet(cleaned);
       state.customRows = sheetRes.rows;
       state.customSheetStatus = sheetRes.status;
-      rebuildMergedCarparks();
+      rebuildCarparks();
       renderAll();
       if (sheetRes.status === 'loaded') {
         showToast(`已載入 ${sheetRes.rows.length} 筆個人記錄`);
@@ -309,7 +311,7 @@ function renderSettings() {
       saveCustomSheetUrl('');
       state.customRows = [];
       state.customSheetStatus = 'unconfigured';
-      rebuildMergedCarparks();
+      rebuildCarparks();
       renderAll();
       showToast('已清除 Google Sheet 連結');
     },
@@ -364,15 +366,15 @@ function renderResults() {
   }
 
   const relevantError =
-    (state.mode === 'carpark' && state.carparks.length === 0 && (state.carparkError || state.privateError)) ||
+    (state.mode === 'carpark' && state.carparks.length === 0 && (state.mergedError || state.vacancyError)) ||
     (state.mode === 'meter' && state.meterError && state.meters.length === 0) ||
-    (state.mode === 'all' && noDataLoaded && (state.carparkError || state.meterError || state.privateError));
+    (state.mode === 'all' && noDataLoaded && (state.mergedError || state.meterError || state.vacancyError));
 
   if (relevantError) {
     const msg =
       state.mode === 'meter'
         ? state.meterError
-        : state.carparkError || state.privateError || state.meterError;
+        : state.mergedError || state.vacancyError || state.meterError;
     resultsEl.innerHTML = `
       <section class="notice-card">
         <div class="notice-icon" aria-hidden="true">📡</div>
@@ -402,7 +404,7 @@ function renderResults() {
         <div class="notice-icon" aria-hidden="true">📍</div>
         <h2 class="notice-title">方圓 ${formatDistance(state.radius)} 內找不到符合條件的${targetLabel}</h2>
         <p class="notice-desc">
-          ${state.onlyAvailable || state.onlyEv ? '可嘗試放寬篩選條件（私營車場無即時空位數據），或擴大搜尋範圍。' : '建議擴大搜尋範圍，或切換上方類型標籤再試。'}
+          ${state.onlyAvailable || state.onlyEv ? '可嘗試放寬篩選條件（私營場無實時空位數據），或擴大搜尋範圍。' : '建議擴大搜尋範圍，或切換上方類型標籤再試。'}
         </p>
         <div class="notice-actions">
           ${canExpand ? `<button id="expand-radius-btn" class="action-btn" type="button">擴大至 ${state.radius < 800 ? '800m' : '1.2km'}</button>` : ''}
@@ -419,10 +421,8 @@ function renderResults() {
     state.selectedItemKey = null;
   }
 
-  const govCount = nearby.filter((i) => i.kind === 'carpark' && i.sourceType === 'gov').length;
-  const privCount = nearby.filter(
-    (i) => i.kind === 'carpark' && (i.sourceType === 'osm' || i.sourceType === 'custom')
-  ).length;
+  const govCount = nearby.filter((i) => i.kind === 'carpark' && i.source === 'gov_api').length;
+  const privCount = nearby.filter((i) => i.kind === 'carpark' && isPrivateCarpark(i)).length;
   const meterCount = nearby.filter((i) => i.kind === 'meter').length;
 
   const countParts = [];
@@ -533,7 +533,7 @@ resultsEl.addEventListener('click', (e) => {
   }
 
   if (e.target.closest('.retry-load-btn')) {
-    refreshData({ forceRefreshInfo: true, notifySuccess: true });
+    refreshData({ notifySuccess: true });
     return;
   }
 
@@ -566,17 +566,17 @@ resultsEl.addEventListener('keydown', (e) => {
   toggleCardSelection(card);
 });
 
-async function refreshData({ forceRefreshInfo = false, notifySuccess = false } = {}) {
+async function refreshData({ notifySuccess = false } = {}) {
   state.loadingData = true;
-  state.carparkError = '';
-  state.privateError = '';
+  state.mergedError = '';
+  state.vacancyError = '';
   state.meterError = '';
   refreshBtn.classList.add('is-spinning');
   updateSubtitle();
 
-  const [cpSettled, privSettled, meterSettled, sheetSettled] = await Promise.allSettled([
-    loadAllCarparks({ forceRefreshInfo }),
-    loadPrivateCarparks(),
+  const [mergedSettled, vacSettled, meterSettled, sheetSettled] = await Promise.allSettled([
+    loadMergedCarparks(),
+    fetchCarparkVacancy(),
     loadMeters(),
     loadCustomSheet(state.customSheetUrl),
   ]);
@@ -586,21 +586,21 @@ async function refreshData({ forceRefreshInfo = false, notifySuccess = false } =
     state.customSheetStatus = sheetSettled.value.status;
   }
 
-  if (cpSettled.status === 'fulfilled') {
-    state.govCarparks = cpSettled.value.carparks;
-    state.fetchedAt = cpSettled.value.fetchedAt;
+  if (mergedSettled.status === 'fulfilled') {
+    state.mergedCarparks = mergedSettled.value.carparks;
+    state.mergedUpdatedAt = mergedSettled.value.updatedAt;
   } else {
-    state.carparkError = cpSettled.reason?.message || '未能連線至政府停車場 API';
+    state.mergedError = mergedSettled.reason?.message || '未能載入合併停車場資料檔';
   }
 
-  if (privSettled.status === 'fulfilled') {
-    state.privateCarparks = privSettled.value.carparks;
-    state.privateUpdatedAt = privSettled.value.updatedAt;
+  if (vacSettled.status === 'fulfilled') {
+    state.vacancyResults = vacSettled.value;
+    state.fetchedAt = new Date();
   } else {
-    state.privateError = privSettled.reason?.message || '未能載入私營停車場資料檔';
+    state.vacancyError = vacSettled.reason?.message || '未能連線至政府實時空位 API';
   }
 
-  rebuildMergedCarparks();
+  rebuildCarparks();
 
   if (meterSettled.status === 'fulfilled') {
     state.meters = meterSettled.value.meters;
@@ -624,7 +624,7 @@ async function refreshData({ forceRefreshInfo = false, notifySuccess = false } =
 }
 
 refreshBtn.addEventListener('click', () => {
-  refreshData({ forceRefreshInfo: false, notifySuccess: true });
+  refreshData({ notifySuccess: true });
 });
 
 settingsBtn.addEventListener('click', () => {
@@ -645,7 +645,7 @@ themeToggleBtn.addEventListener('click', () => {
 // Boot app
 applyTheme(state.theme);
 renderAll();
-refreshData({ forceRefreshInfo: false });
+refreshData();
 
 // Register lightweight service worker (production / compatible browsers)
 if ('serviceWorker' in navigator && import.meta.env.PROD) {

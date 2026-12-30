@@ -47,15 +47,18 @@ export function renderFilterBar(container, state, handlers) {
       >🅿️ 路邊咪錶</button>
     </div>
 
-    <div class="filter-row" aria-label="距離與篩選條件">
+    <div class="filter-row" aria-label="搜尋範圍">
       ${radiusButtons}
-      <span class="pill-divider" aria-hidden="true"></span>
+    </div>
+
+    <div class="filter-row is-toggles" aria-label="篩選與排序條件">
       <button
+        id="toggle-live-vacancy"
         type="button"
         class="pill-btn ${state.onlyAvailable ? 'is-active' : ''}"
         data-toggle="available"
         aria-pressed="${state.onlyAvailable}"
-      >只看有位</button>
+      >只顯示有實時空位</button>
       ${
         showEvFilter
           ? `

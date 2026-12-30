@@ -10,21 +10,31 @@ import {
   formatUpdateTime,
 } from '../utils/format.js';
 import { formatDistance } from '../utils/geo.js';
-import { buildPromoSearchUrl } from '../utils/navLinks.js';
+import { buildPromoSearchUrl, buildParkingLSearchUrl } from '../utils/navLinks.js';
 
 const PARKING_TYPE_LABELS = {
   'multi-storey': '多層室內',
   underground: '地庫室內',
+  indoor: '室內',
   surface: '露天',
   rooftop: '天台',
 };
 
+export function isPrivateCarpark(park) {
+  return (
+    park?.source === 'osm_private' ||
+    park?.source === 'custom' ||
+    park?.sourceType === 'osm' ||
+    park?.sourceType === 'custom'
+  );
+}
+
 export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
-  const isPrivate = park.sourceType === 'osm' || park.sourceType === 'custom';
+  const isPrivate = isPrivateCarpark(park);
   const vac = isPrivate
     ? {
-        text: '私營',
-        subLabel: '無即時空位',
+        text: '私營場',
+        subLabel: '無實時空位數據',
         tier: 'unknown',
         isNumeric: false,
         evCount: null,
@@ -39,6 +49,7 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
   const govPrivileges = formatPrivileges(park.privateCar?.privileges);
   const updatedTime = formatUpdateTime(vac.lastUpdate);
   const promoUrl = buildPromoSearchUrl(park.name);
+  const parkingLUrl = buildParkingLSearchUrl(park.name);
   const itemKey = park.itemKey || `carpark:${park.parkId}`;
 
   const custom = park.customRecord || null;
@@ -62,7 +73,7 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
     (!hasCustomPromo && Boolean(govPrivileges));
 
   const hasOsmMetaInfo =
-    isPrivate && !hasCustomHourly && Boolean(park.osmCharge || park.osmOpeningHours);
+    !hasCustomHourly && Boolean(park.osmCharge || park.osmOpeningHours);
 
   const hasAnyCustomShown =
     hasCustomHourly || hasCustomDayNight || hasCustomPromo || hasCustomNotes || hasCustomUpdated;
@@ -85,16 +96,21 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
     .map((code) => `<span class="meta-tag">${escapeHtml(formatPaymentMethod(code))}</span>`)
     .join('');
 
-  const privateMetaTags = [];
-  if (park.operator) privateMetaTags.push(`<span class="meta-tag">${escapeHtml(park.operator)}</span>`);
+  const extraMetaTags = [];
+  if (park.operator) extraMetaTags.push(`<span class="meta-tag">${escapeHtml(park.operator)}</span>`);
   if (park.parkingType && PARKING_TYPE_LABELS[park.parkingType]) {
-    privateMetaTags.push(`<span class="meta-tag">${escapeHtml(PARKING_TYPE_LABELS[park.parkingType])}</span>`);
+    extraMetaTags.push(`<span class="meta-tag">${escapeHtml(PARKING_TYPE_LABELS[park.parkingType])}</span>`);
   }
-  if (park.capacity) {
-    privateMetaTags.push(`<span class="meta-tag tabular-nums">約 ${park.capacity} 位</span>`);
+  if (park.fee === 'yes') {
+    extraMetaTags.push('<span class="meta-tag">收費</span>');
+  } else if (park.fee === 'no') {
+    extraMetaTags.push('<span class="meta-tag">免費</span>');
+  }
+  if (park.capacity && (isPrivate || !hasAnyGovShownInline)) {
+    extraMetaTags.push(`<span class="meta-tag tabular-nums">約 ${park.capacity} 位</span>`);
   }
 
-  const showHeightTag = hasKnownHeight || (!isPrivate) || privateMetaTags.length === 0;
+  const showHeightTag = hasKnownHeight || !isPrivate || extraMetaTags.length === 0;
 
   const tariffRows = [];
   if (custom?.hourly_weekday) {
@@ -132,12 +148,12 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
       `<div class="tariff-line"><span class="tariff-key">優惠</span><span class="tariff-promo">${escapeHtml(govPrivileges)}</span></div>`
     );
   }
-  if (isPrivate && !hasCustomHourly && park.osmCharge) {
+  if (!hasCustomHourly && !govHourly && park.osmCharge) {
     tariffRows.push(
       `<div class="tariff-line"><span class="tariff-key is-wide">收費</span><span class="tariff-val tabular-nums">${escapeHtml(park.osmCharge)}</span></div>`
     );
   }
-  if (isPrivate && park.osmOpeningHours) {
+  if (park.osmOpeningHours) {
     tariffRows.push(
       `<div class="tariff-line"><span class="tariff-key is-wide">時間</span><span class="tariff-val tabular-nums">${escapeHtml(park.osmOpeningHours)}</span></div>`
     );
@@ -150,7 +166,7 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
     (isPrivate ? '私營／公眾停車場' : '香港');
 
   const emptyNote = isPrivate
-    ? '私營車場暫無公開收費，可按下方查最新優惠或於 Google Sheet 自訂。'
+    ? '私營場（無實時空位數據），可按下方按鈕查詢最新時租或於 Google Sheet 自訂。'
     : '政府資料暫未提供收費詳情，可按下方查詢最新收費與優惠。';
 
   return `
@@ -158,6 +174,7 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
       class="park-card ${isSelected ? 'is-selected' : ''} ${custom ? 'has-custom-record' : ''} ${isPrivate ? 'is-private-card' : ''}"
       data-item-key="${escapeHtml(itemKey)}"
       data-park-id="${escapeHtml(park.parkId)}"
+      data-source="${escapeHtml(park.source || (isPrivate ? 'osm_private' : 'gov_api'))}"
       role="button"
       tabindex="0"
       aria-pressed="${isSelected}"
@@ -178,7 +195,7 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
             </span>
           </div>
         </div>
-        <div class="vacancy-box is-${vac.tier}">
+        <div class="vacancy-box is-${vac.tier} ${isPrivate ? 'is-private-vac' : ''}">
           <span class="vacancy-num ${vac.isNumeric ? 'tabular-nums' : 'is-text'}">${escapeHtml(vac.text)}</span>
           <span class="vacancy-label">${escapeHtml(vac.subLabel)}</span>
         </div>
@@ -186,7 +203,7 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
 
       <div class="park-meta-tags">
         ${showHeightTag ? `<span class="meta-tag">${escapeHtml(heightText)}</span>` : ''}
-        ${privateMetaTags.join('')}
+        ${extraMetaTags.join('')}
         ${!isPrivate && park.openingStatus === 'CLOSED' ? '<span class="meta-tag is-closed">已關閉</span>' : ''}
         ${facilityTags}
         ${paymentTags}
@@ -226,13 +243,22 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
       </div>
 
       <div class="park-card-footer">
-        <a
-          class="promo-link-btn"
-          href="${escapeHtml(promoUrl)}"
-          target="_blank"
-          rel="noopener noreferrer"
-          data-stop-card-toggle="true"
-        >🔍 查最新優惠</a>
+        <div class="card-quick-links">
+          <a
+            class="promo-link-btn"
+            href="${escapeHtml(promoUrl)}"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-stop-card-toggle="true"
+          >🔍 Google 查優惠</a>
+          <a
+            class="promo-link-btn is-parkingl"
+            href="${escapeHtml(parkingLUrl)}"
+            target="_blank"
+            rel="noopener noreferrer"
+            data-stop-card-toggle="true"
+          >🅿️ 查 Parking L / 泊邊好</a>
+        </div>
         <span class="select-nav-indicator">${isSelected ? '已選擇 ✓' : '選擇導航 ›'}</span>
       </div>
     </article>

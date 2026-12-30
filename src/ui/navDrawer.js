@@ -12,7 +12,11 @@ export function renderNavDrawer(drawerEl, { selectedItem, destination, onClose }
 
   const isMeter = selectedItem.kind === 'meter';
   const isPrivateCarpark =
-    !isMeter && (selectedItem.sourceType === 'osm' || selectedItem.sourceType === 'custom');
+    !isMeter &&
+    (selectedItem.source === 'osm_private' ||
+      selectedItem.source === 'custom' ||
+      selectedItem.sourceType === 'osm' ||
+      selectedItem.sourceType === 'custom');
   let vacTier = 'unknown';
   let vacBadgeText = '';
 
@@ -22,7 +26,7 @@ export function renderNavDrawer(drawerEl, { selectedItem, destination, onClose }
     vacBadgeText = mv.text === '—' ? '🅿️ 暫停使用' : `🅿️ 咪錶空位 ${mv.text}`;
   } else if (isPrivateCarpark) {
     vacTier = 'unknown';
-    vacBadgeText = '🏢 私營車場 · 無即時空位';
+    vacBadgeText = '🏢 私營場（無實時空位數據）';
   } else {
     const cv = formatVacancy(selectedItem.vacancy, selectedItem.openingStatus);
     vacTier = cv.tier;

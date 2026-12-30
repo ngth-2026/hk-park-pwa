@@ -57,6 +57,7 @@ test('public/manifest.json and generated PNG icons match required specs and dime
 test('GitHub Actions workflows are properly configured and chained', async () => {
   const deployYml = await readFile(path.join(ROOT, '.github/workflows/deploy.yml'), 'utf8');
   const metersYml = await readFile(path.join(ROOT, '.github/workflows/update-meters.yml'), 'utf8');
+  const carparksYml = await readFile(path.join(ROOT, '.github/workflows/update-carparks.yml'), 'utf8');
 
   assert.match(deployYml, /pages:\s*write/);
   assert.match(deployYml, /id-token:\s*write/);
@@ -66,11 +67,17 @@ test('GitHub Actions workflows are properly configured and chained', async () =>
   assert.match(deployYml, /actions\/deploy-pages@/);
   assert.match(deployYml, /workflow_run:/);
   assert.match(deployYml, /Update HK Parking Meters Data/);
+  assert.match(deployYml, /Update HK Merged Carparks Data/);
 
   assert.match(metersYml, /name:\s*Update HK Parking Meters Data/);
   assert.match(metersYml, /contents:\s*write/);
 
+  assert.match(carparksYml, /name:\s*Update HK Merged Carparks Data/);
+  assert.match(carparksYml, /cron:\s*['"]0 20 \* \* \*['"]/);
+  assert.match(carparksYml, /contents:\s*write/);
+
   await assert.rejects(() => access(path.join(ROOT, '.github/workflows/deploy-pages.yml')));
+  await assert.rejects(() => access(path.join(ROOT, '.github/workflows/update-private-carparks.yml')));
 });
 
 test('dist/ build contains zero root-absolute asset/data/icon/manifest paths', async () => {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hk-park-v5';
+const CACHE_NAME = 'hk-park-v6';
 const APP_SHELL = [
   './',
   './index.html',

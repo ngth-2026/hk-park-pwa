@@ -257,6 +257,7 @@ export function extractStandaloneCustomCarparks(customRows, existingCarparks = [
     const height = parseHeightValue(row.height_limit);
 
     standalone.push({
+      source: 'custom',
       sourceType: 'custom',
       parkId,
       park_id: parkId,

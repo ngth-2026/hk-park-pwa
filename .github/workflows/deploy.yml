@@ -6,7 +6,7 @@ on:
   workflow_run:
     workflows:
       - 'Update HK Parking Meters Data'
-      - 'Update HK Private Carparks (OSM)'
+      - 'Update HK Merged Carparks Data'
     types:
       - completed
   workflow_dispatch:

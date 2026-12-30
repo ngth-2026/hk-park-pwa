@@ -13,8 +13,15 @@ export function buildWalkNavUrl(parkLat, parkLng, destLat, destLng) {
 }
 
 /**
- * Build Google search URL for the latest carpark promotions / redemption rules.
+ * Build Google search URL for the latest carpark promotions and hourly rates.
  */
 export function buildPromoSearchUrl(parkName) {
-  return `https://www.google.com/search?q=${encodeURIComponent(`${parkName} 泊車優惠`)}`;
+  return `https://www.google.com/search?q=${encodeURIComponent(`${parkName} 泊車優惠 時租`)}`;
+}
+
+/**
+ * Build Google search URL targeting Parking L and Parkbin (泊邊好) for the carpark.
+ */
+export function buildParkingLSearchUrl(parkName) {
+  return `https://www.google.com/search?q=${encodeURIComponent(`site:parkingl.com OR site:parkbin.hk ${parkName}`)}`;
 }
