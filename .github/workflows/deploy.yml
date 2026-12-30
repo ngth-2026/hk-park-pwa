@@ -4,7 +4,9 @@ on:
   push:
     branches: ['main']
   workflow_run:
-    workflows: ['Update HK Parking Meters Data']
+    workflows:
+      - 'Update HK Parking Meters Data'
+      - 'Update HK Private Carparks (OSM)'
     types:
       - completed
   workflow_dispatch:

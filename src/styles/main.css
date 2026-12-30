@@ -71,6 +71,12 @@ button {
   align-items: center;
   gap: 10px;
   min-width: 0;
+  flex: 1;
+}
+
+.brand-left > div {
+  min-width: 0;
+  flex: 1;
 }
 
 .brand-badge {
@@ -984,6 +990,11 @@ body.has-nav-drawer .results-main {
   color: var(--meter-badge-text);
 }
 
+.type-badge.is-private {
+  background: var(--private-badge-bg);
+  color: var(--private-badge-text);
+}
+
 .type-district {
   font-size: 11.5px;
   font-weight: 600;
@@ -1478,6 +1489,116 @@ html[data-theme="dark"] .toast {
   grid-template-columns: 1fr auto;
   gap: 8px;
   margin-top: 2px;
+}
+
+.coord-helper-details {
+  margin-top: 6px;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  min-width: 0;
+}
+
+.coord-helper-summary {
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--primary);
+  user-select: none;
+  list-style-position: inside;
+  min-height: 28px;
+  display: list-item;
+}
+
+.coord-helper-body {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.coord-search-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.coord-input {
+  min-width: 0;
+  font-size: 16px;
+  background: var(--surface);
+}
+
+.coord-search-btn {
+  white-space: nowrap;
+  padding: 0 14px;
+  min-height: 46px;
+}
+
+.coord-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.coord-result-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  min-width: 0;
+}
+
+.coord-result-info {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.coord-result-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+  line-height: 1.3;
+}
+
+.coord-result-sub {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.coord-copy-btn {
+  flex-shrink: 0;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.coord-copy-btn:active {
+  transform: scale(0.96);
+}
+
+.coord-status {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 8px 4px;
 }
 
 .settings-template-section {

@@ -1,0 +1,42 @@
+name: Update HK Private Carparks (OSM)
+
+on:
+  schedule:
+    # 每週一香港時間凌晨 04:00（UTC 週日 20:00）自動更新全港 OpenStreetMap 私營停車場清單
+    - cron: '0 20 * * 0'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-private-carparks
+  cancel-in-progress: true
+
+jobs:
+  update-private:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Fetch and deduplicate OpenStreetMap HK private carparks
+        run: node scripts/fetch-private-carparks.mjs
+
+      - name: Commit and push if private-carparks.json changed
+        run: |
+          if git diff --quiet public/data/private-carparks.json; then
+            echo "No changes in public/data/private-carparks.json."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add public/data/private-carparks.json
+          git commit -m "chore(data): update HK private carparks from OpenStreetMap"
+          git pull --rebase
+          git push

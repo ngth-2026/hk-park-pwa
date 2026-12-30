@@ -2,8 +2,13 @@ import './styles/tokens.css';
 import './styles/main.css';
 
 import { loadAllCarparks } from './api/carpark.js';
+import { loadPrivateCarparks, dedupePrivateAgainstGov } from './api/privateCarpark.js';
 import { loadMeters } from './api/meters.js';
-import { loadCustomSheet, applyCustomRecords } from './api/customSheet.js';
+import {
+  loadCustomSheet,
+  applyCustomRecords,
+  extractStandaloneCustomCarparks,
+} from './api/customSheet.js';
 import { HOT_LANDMARKS } from './api/geocode.js';
 import { haversineMeters, estimateWalk, formatDistance } from './utils/geo.js';
 import {
@@ -31,15 +36,19 @@ import { renderNavDrawer } from './ui/navDrawer.js';
 import { renderSettingsModal } from './ui/settingsModal.js';
 
 const state = {
+  govCarparks: [],
+  privateCarparks: [],
   carparks: [],
   meters: [],
   metersUpdatedAt: '',
+  privateUpdatedAt: '',
   customRows: [],
   customSheetStatus: 'unconfigured', // 'unconfigured' | 'loaded' | 'loaded_empty' | 'error'
   customSheetUrl: loadCustomSheetUrl(),
   settingsOpen: false,
   loadingData: true,
   carparkError: '',
+  privateError: '',
   meterError: '',
   fetchedAt: null,
   destination: null,
@@ -76,6 +85,17 @@ function showToast(message) {
   }, 2600);
 }
 
+function rebuildMergedCarparks() {
+  const dedupedPrivate = dedupePrivateAgainstGov(state.govCarparks, state.privateCarparks);
+  const baseCarparks = [
+    ...state.govCarparks.map((p) => ({ ...p, sourceType: p.sourceType || 'gov' })),
+    ...dedupedPrivate,
+  ];
+  const enriched = applyCustomRecords(baseCarparks, state.customRows);
+  const standalone = extractStandaloneCustomCarparks(state.customRows, baseCarparks);
+  state.carparks = [...enriched, ...standalone];
+}
+
 function applyTheme(theme) {
   const root = document.documentElement;
   if (theme === 'auto') {
@@ -104,7 +124,7 @@ function updateSubtitle() {
   }
   const parts = [];
   if (state.carparks.length > 0) parts.push(`${state.carparks.length} 車場`);
-  if (state.meters.length > 0) parts.push(`${state.meters.length} 組咪錶`);
+  if (state.meters.length > 0) parts.push(`${state.meters.length} 咪錶`);
 
   if (parts.length === 0) {
     statusSubtitleEl.textContent = '暫未能載入泊車資料';
@@ -112,7 +132,7 @@ function updateSubtitle() {
   }
   const customPart = state.customRows.length > 0 ? ` · ⭐${state.customRows.length}` : '';
   const snapTime = formatSnapshotTimestamp(state.metersUpdatedAt);
-  const tail = snapTime ? ` · 咪錶 ${snapTime}` : '';
+  const tail = snapTime ? ` · ${snapTime}` : '';
   statusSubtitleEl.textContent = `${parts.join(' · ')}${customPart}${tail}`;
 }
 
@@ -129,7 +149,10 @@ function getNearbyItems() {
       const distanceMeters = haversineMeters(dLat, dLng, park.lat, park.lng);
       if (distanceMeters > state.radius) continue;
 
-      const vac = formatVacancy(park.vacancy, park.openingStatus);
+      const isPrivate = park.sourceType === 'osm' || park.sourceType === 'custom';
+      const vac = isPrivate
+        ? { sortValue: -1 }
+        : formatVacancy(park.vacancy, park.openingStatus);
       if (state.onlyAvailable && !(vac.sortValue > 0)) continue;
       if (state.onlyEv && !(park.facilities || []).includes('evCharger')) continue;
 
@@ -137,7 +160,7 @@ function getNearbyItems() {
       list.push({
         ...park,
         kind: 'carpark',
-        itemKey: `carpark:${park.parkId}`,
+        itemKey: park.itemKey || `carpark:${park.parkId}`,
         distanceMeters,
         walkMeters,
         walkMinutes,
@@ -180,8 +203,9 @@ function getNearbyItems() {
 function buildErrorBanners() {
   const banners = [];
   if (state.carparkError && (state.mode === 'all' || state.mode === 'carpark')) {
+    const suffix = state.privateCarparks.length > 0 ? '（已顯示私營車場）' : '';
     banners.push(
-      `<div class="error-banner"><span>停車場即時資料未能連線（${escapeHtml(state.carparkError)}）</span><button class="retry-load-btn" type="button">重試</button></div>`
+      `<div class="error-banner"><span>政府停車場即時資料未能連線${suffix}</span><button class="retry-load-btn" type="button">重試</button></div>`
     );
   }
   if (state.meterError && (state.mode === 'all' || state.mode === 'meter')) {
@@ -268,16 +292,16 @@ function renderSettings() {
       const sheetRes = await loadCustomSheet(cleaned);
       state.customRows = sheetRes.rows;
       state.customSheetStatus = sheetRes.status;
-      state.carparks = applyCustomRecords(state.carparks, state.customRows);
+      rebuildMergedCarparks();
       renderAll();
       if (sheetRes.status === 'loaded') {
         showToast(`已載入 ${sheetRes.rows.length} 筆個人記錄`);
       } else if (sheetRes.status === 'unconfigured') {
-        showToast('已重設為預設政府資料');
+        showToast('已重設為預設公開資料');
       } else if (sheetRes.status === 'loaded_empty') {
         showToast('已讀取 CSV，但暫無有效資料');
       } else {
-        showToast('未能讀取該連結，已保持顯示政府資料');
+        showToast('未能讀取該連結，已保持顯示現有資料');
       }
     },
     onClear() {
@@ -285,7 +309,7 @@ function renderSettings() {
       saveCustomSheetUrl('');
       state.customRows = [];
       state.customSheetStatus = 'unconfigured';
-      state.carparks = applyCustomRecords(state.carparks, []);
+      rebuildMergedCarparks();
       renderAll();
       showToast('已清除 Google Sheet 連結');
     },
@@ -293,6 +317,7 @@ function renderSettings() {
       state.settingsOpen = false;
       renderSettings();
     },
+    onNotify: showToast,
   });
 }
 
@@ -339,12 +364,15 @@ function renderResults() {
   }
 
   const relevantError =
-    (state.mode === 'carpark' && state.carparkError && state.carparks.length === 0) ||
+    (state.mode === 'carpark' && state.carparks.length === 0 && (state.carparkError || state.privateError)) ||
     (state.mode === 'meter' && state.meterError && state.meters.length === 0) ||
-    (state.mode === 'all' && noDataLoaded && (state.carparkError || state.meterError));
+    (state.mode === 'all' && noDataLoaded && (state.carparkError || state.meterError || state.privateError));
 
   if (relevantError) {
-    const msg = state.mode === 'meter' ? state.meterError : state.carparkError || state.meterError;
+    const msg =
+      state.mode === 'meter'
+        ? state.meterError
+        : state.carparkError || state.privateError || state.meterError;
     resultsEl.innerHTML = `
       <section class="notice-card">
         <div class="notice-icon" aria-hidden="true">📡</div>
@@ -374,7 +402,7 @@ function renderResults() {
         <div class="notice-icon" aria-hidden="true">📍</div>
         <h2 class="notice-title">方圓 ${formatDistance(state.radius)} 內找不到符合條件的${targetLabel}</h2>
         <p class="notice-desc">
-          ${state.onlyAvailable || state.onlyEv ? '可嘗試放寬篩選條件，或擴大搜尋範圍。' : '建議擴大搜尋範圍，或切換上方類型標籤再試。'}
+          ${state.onlyAvailable || state.onlyEv ? '可嘗試放寬篩選條件（私營車場無即時空位數據），或擴大搜尋範圍。' : '建議擴大搜尋範圍，或切換上方類型標籤再試。'}
         </p>
         <div class="notice-actions">
           ${canExpand ? `<button id="expand-radius-btn" class="action-btn" type="button">擴大至 ${state.radius < 800 ? '800m' : '1.2km'}</button>` : ''}
@@ -391,10 +419,15 @@ function renderResults() {
     state.selectedItemKey = null;
   }
 
-  const cpCount = nearby.filter((i) => i.kind === 'carpark').length;
+  const govCount = nearby.filter((i) => i.kind === 'carpark' && i.sourceType === 'gov').length;
+  const privCount = nearby.filter(
+    (i) => i.kind === 'carpark' && (i.sourceType === 'osm' || i.sourceType === 'custom')
+  ).length;
   const meterCount = nearby.filter((i) => i.kind === 'meter').length;
+
   const countParts = [];
-  if (cpCount > 0) countParts.push(`${cpCount} 車場`);
+  if (govCount > 0) countParts.push(`${govCount} 政府`);
+  if (privCount > 0) countParts.push(`${privCount} 私營`);
   if (meterCount > 0) countParts.push(`${meterCount} 組咪錶`);
 
   const snapLabel =
@@ -405,7 +438,7 @@ function renderResults() {
   resultsEl.innerHTML = `
     ${errorBanner}
     <div class="results-summary tabular-nums">
-      <span class="results-count">${formatDistance(state.radius)} 內共 ${countParts.join(' · ')}</span>
+      <span class="results-count">${formatDistance(state.radius)} 內：${countParts.join(' · ')}</span>
       <span>${escapeHtml(snapLabel)}</span>
     </div>
     <div class="cards-stack">
@@ -536,12 +569,14 @@ resultsEl.addEventListener('keydown', (e) => {
 async function refreshData({ forceRefreshInfo = false, notifySuccess = false } = {}) {
   state.loadingData = true;
   state.carparkError = '';
+  state.privateError = '';
   state.meterError = '';
   refreshBtn.classList.add('is-spinning');
   updateSubtitle();
 
-  const [cpSettled, meterSettled, sheetSettled] = await Promise.allSettled([
+  const [cpSettled, privSettled, meterSettled, sheetSettled] = await Promise.allSettled([
     loadAllCarparks({ forceRefreshInfo }),
+    loadPrivateCarparks(),
     loadMeters(),
     loadCustomSheet(state.customSheetUrl),
   ]);
@@ -552,12 +587,20 @@ async function refreshData({ forceRefreshInfo = false, notifySuccess = false } =
   }
 
   if (cpSettled.status === 'fulfilled') {
-    state.carparks = applyCustomRecords(cpSettled.value.carparks, state.customRows);
+    state.govCarparks = cpSettled.value.carparks;
     state.fetchedAt = cpSettled.value.fetchedAt;
   } else {
-    state.carparkError = cpSettled.reason?.message || '未能連線至停車場 API';
-    state.carparks = applyCustomRecords(state.carparks, state.customRows);
+    state.carparkError = cpSettled.reason?.message || '未能連線至政府停車場 API';
   }
+
+  if (privSettled.status === 'fulfilled') {
+    state.privateCarparks = privSettled.value.carparks;
+    state.privateUpdatedAt = privSettled.value.updatedAt;
+  } else {
+    state.privateError = privSettled.reason?.message || '未能載入私營停車場資料檔';
+  }
+
+  rebuildMergedCarparks();
 
   if (meterSettled.status === 'fulfilled') {
     state.meters = meterSettled.value.meters;
@@ -572,12 +615,8 @@ async function refreshData({ forceRefreshInfo = false, notifySuccess = false } =
 
   if (notifySuccess) {
     const customSuffix = state.customRows.length > 0 ? `、${state.customRows.length} 筆自訂記錄` : '';
-    if (cpSettled.status === 'fulfilled' && meterSettled.status === 'fulfilled') {
+    if (state.carparks.length > 0 || state.meters.length > 0) {
       showToast(`已更新 ${state.carparks.length} 車場、${state.meters.length} 組咪錶${customSuffix}`);
-    } else if (meterSettled.status === 'fulfilled') {
-      showToast(`已更新 ${state.meters.length} 組咪錶（停車場暫未能連線）`);
-    } else if (cpSettled.status === 'fulfilled') {
-      showToast(`已更新 ${state.carparks.length} 個停車場${customSuffix}`);
     } else {
       showToast('更新失敗，請檢查網絡連線');
     }
