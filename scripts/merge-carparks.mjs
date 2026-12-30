@@ -359,6 +359,7 @@ export function buildMergedCarparksPayload(
       private_car: {
         hourlyCharges: Array.isArray(privateCar.hourlyCharges) ? privateCar.hourlyCharges : [],
         dayNightParks: Array.isArray(privateCar.dayNightParks) ? privateCar.dayNightParks : [],
+        monthlyCharges: Array.isArray(privateCar.monthlyCharges) ? privateCar.monthlyCharges : [],
         privileges: Array.isArray(privateCar.privileges) ? privateCar.privileges : [],
         space: Number.isFinite(spaceVal) ? spaceVal : null,
       },
@@ -428,6 +429,7 @@ export function buildMergedCarparksPayload(
       private_car: {
         hourlyCharges: [],
         dayNightParks: [],
+        monthlyCharges: [],
         privileges: [],
         space: parseCapacity(t.capacity),
       },
@@ -614,12 +616,17 @@ async function main() {
   const text = JSON.stringify(payload);
   await writeFile(DEFAULT_OUTPUT_PATH, text, 'utf8');
 
+  const govItems = payload.carparks.filter((c) => c.source === 'gov_api');
+  const govWithHourly = govItems.filter((c) => (c.private_car?.hourlyCharges?.length || 0) > 0).length;
+  const govWithDayNight = govItems.filter((c) => (c.private_car?.dayNightParks?.length || 0) > 0).length;
+  const govWithSpace = govItems.filter((c) => c.private_car?.space != null).length;
   const closedCount = payload.carparks.filter((c) => c.opening_status === 'CLOSED').length;
   const openCount = payload.carparks.filter((c) => c.opening_status === 'OPEN').length;
   const unknownCount = payload.carparks.filter((c) => !c.opening_status).length;
   const kb = (Buffer.byteLength(text, 'utf8') / 1024).toFixed(1);
   console.log('=== 全港停車場多來源合併報告 ===');
   console.log(`來源 A（政府 API）：${stats.govCount} 個`);
+  console.log(`成功提取政府官方收費：時租 ${govWithHourly} 個｜日夜泊 ${govWithDayNight} 個｜車位數 ${govWithSpace} 個（共 ${stats.govCount} 個政府 API 車場）`);
   console.log(`來源 B（OSM 原始）：${stats.osmRawCount} 筆 → 過濾後香港候選：${stats.osmFilteredCount} 個`);
   console.log(`與政府清單重疊略過：${stats.govOverlapSkippedCount} 個（其中補全政府欄位：${stats.govEnrichedCount} 個）`);
   console.log(`OSM 內部重複合併：${stats.osmInternalDedupedCount} 個`);

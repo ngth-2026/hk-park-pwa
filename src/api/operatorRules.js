@@ -1,5 +1,10 @@
 import { OPERATOR_RULES_CSV_URL, DEFAULT_OPERATOR_RULES_PLACEHOLDER } from '../config.js';
-import { parseCsv, buildCacheBustedUrl } from './customSheet.js';
+import {
+  parseCsv,
+  buildCacheBustedUrl,
+  inspectSheetCsvUrl,
+  keywordMatchesFields,
+} from './customSheet.js';
 
 export const OPERATOR_RULE_HEADERS = [
   'operator_id',
@@ -21,8 +26,9 @@ export const OPERATOR_RULES_CSV_TEMPLATE = [
   'gov_lcsd,康文署／政府場,康文署|LCSD|體育館|運動場|游泳池|單車館|寵物公園|政府合署,"時租一般較相宜（約 $10–$22/hr），多數支援八達通","政府／康文署車場一般不設商場消費免費泊車，部分設 EV 充電位","假日賽事或活動期間較為緊張，請預早規劃",2026-12-30',
 ].join('\r\n');
 
-function escapeRegExp(str) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+function isHtmlBody(text) {
+  const trimmed = String(text || '').replace(/^\uFEFF/, '').trim();
+  return /^<!doctype\s+html/i.test(trimmed) || /^<html[\s>]/i.test(trimmed);
 }
 
 /**
@@ -31,10 +37,7 @@ function escapeRegExp(str) {
  */
 export function parseOperatorRulesCsv(csvText) {
   const trimmed = String(csvText || '').replace(/^\uFEFF/, '').trim();
-  if (!trimmed) return [];
-  if (/^<!doctype\s+html/i.test(trimmed) || /^<html[\s>]/i.test(trimmed)) {
-    return [];
-  }
+  if (!trimmed || isHtmlBody(trimmed)) return [];
 
   const rows = parseCsv(trimmed);
   if (rows.length < 2) return [];
@@ -77,59 +80,59 @@ export function resolveEffectiveOperatorRulesUrl(
   urlOverride,
   defaultUrl = OPERATOR_RULES_CSV_URL
 ) {
-  const candidate = String(urlOverride ?? '').trim() || String(defaultUrl || '').trim();
-  if (!candidate || candidate === DEFAULT_OPERATOR_RULES_PLACEHOLDER) {
-    return '';
-  }
-  if (/^https?:\/\//i.test(candidate) || candidate.startsWith('./')) {
-    return candidate;
-  }
-  return '';
+  const check = inspectSheetCsvUrl(urlOverride, defaultUrl, DEFAULT_OPERATOR_RULES_PLACEHOLDER);
+  return check.ok ? check.url : '';
 }
 
 /**
- * Fetch and parse operator_rules CSV silently with cache-busting (&t=timestamp).
- * Never throws or breaks the main carpark list when unconfigured or unreachable.
+ * Fetch and parse operator_rules CSV safely with cache-busting (&t=timestamp),
+ * returning explicit error reasons for the diagnostic footer without throwing.
  */
 export async function loadOperatorRules(
   urlOverride,
   { defaultUrl = OPERATOR_RULES_CSV_URL } = {}
 ) {
-  const effectiveUrl = resolveEffectiveOperatorRulesUrl(urlOverride, defaultUrl);
-  if (!effectiveUrl) {
-    return { rules: [], status: 'unconfigured', url: '' };
+  const check = inspectSheetCsvUrl(urlOverride, defaultUrl, DEFAULT_OPERATOR_RULES_PLACEHOLDER);
+  if (!check.ok) {
+    return { rules: [], status: check.status, url: check.url, error: check.error };
   }
 
+  const effectiveUrl = check.url;
   try {
     const fetchUrl = buildCacheBustedUrl(effectiveUrl);
     const res = await fetch(fetchUrl, { cache: 'no-store' });
     if (!res.ok) {
-      return { rules: [], status: 'error', url: effectiveUrl };
+      return { rules: [], status: 'error', url: effectiveUrl, error: `HTTP ${res.status}` };
     }
     const text = await res.text();
+    if (isHtmlBody(text)) {
+      return {
+        rules: [],
+        status: 'error',
+        url: effectiveUrl,
+        error: '回傳為網頁而非 CSV（請確認試算表已公開發布為 CSV）',
+      };
+    }
     const rules = parseOperatorRulesCsv(text);
-    return { rules, status: rules.length > 0 ? 'loaded' : 'loaded_empty', url: effectiveUrl };
+    return {
+      rules,
+      status: rules.length > 0 ? 'loaded' : 'loaded_empty',
+      url: effectiveUrl,
+      error: '',
+    };
   } catch {
-    return { rules: [], status: 'error', url: effectiveUrl };
+    return {
+      rules: [],
+      status: 'error',
+      url: effectiveUrl,
+      error: '連線失敗或 CORS 限制',
+    };
   }
-}
-
-function keywordMatches(haystack, rawKeyword) {
-  const kwLower = String(rawKeyword || '').trim().toLowerCase();
-  if (!kwLower) return false;
-
-  // Guard short 1–3 char ASCII keywords (e.g. HA, MTR, TD) with alphanumeric boundaries
-  // so abbreviations do not falsely match inside unrelated English words like "Sha Tin" or "Harbour".
-  if (/^[a-z0-9]{1,3}$/.test(kwLower)) {
-    const re = new RegExp(`(?<![a-z0-9])${escapeRegExp(kwLower)}(?![a-z0-9])`, 'i');
-    return re.test(haystack);
-  }
-
-  return haystack.includes(kwLower);
 }
 
 /**
  * Match a carpark against operator_rules ONLY when it does not already carry a single-mall customRecord.
+ * Compares Chinese name, English name, operator, and address (lowercased & whitespace-stripped).
  */
 export function matchOperatorRule(carpark, operatorRules) {
   if (
@@ -141,17 +144,8 @@ export function matchOperatorRule(carpark, operatorRules) {
     return null;
   }
 
-  const haystack = [
-    carpark.name,
-    carpark.nameEn,
-    carpark.operator,
-    carpark.displayAddress,
-  ]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase();
-
-  if (!haystack) return null;
+  const fields = [carpark.name, carpark.nameEn, carpark.operator, carpark.displayAddress];
+  if (!fields.some(Boolean)) return null;
 
   for (const rule of operatorRules) {
     const keywords = Array.isArray(rule?.keywords)
@@ -160,7 +154,7 @@ export function matchOperatorRule(carpark, operatorRules) {
           .split('|')
           .map((kw) => kw.trim())
           .filter(Boolean);
-    if (keywords.some((kw) => keywordMatches(haystack, kw))) {
+    if (keywords.some((kw) => keywordMatchesFields(fields, kw))) {
       return rule;
     }
   }

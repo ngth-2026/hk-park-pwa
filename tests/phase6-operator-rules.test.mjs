@@ -69,10 +69,17 @@ test('parseOperatorRulesCsv handles quoted commas, escaped quotes, CRLF, BOM, bl
   assert.deepEqual(parseOperatorRulesCsv(''), []);
 });
 
-test('loadOperatorRules appends cache-buster and fails silently on unconfigured, 404, network error, or HTML', async () => {
+test('loadOperatorRules appends cache-buster and surfaces explicit errors on /edit, 404, network error, or HTML', async () => {
   const unconf = await loadOperatorRules('');
   assert.equal(unconf.status, 'unconfigured');
+  assert.equal(unconf.error, '');
   assert.deepEqual(unconf.rules, []);
+
+  const editUrl = await loadOperatorRules(
+    'https://docs.google.com/spreadsheets/d/1ABC123/edit?gid=2#gid=2'
+  );
+  assert.equal(editUrl.status, 'invalid_url');
+  assert.match(editUrl.error, /\/edit/);
 
   const origFetch = globalThis.fetch;
   try {
@@ -89,6 +96,7 @@ test('loadOperatorRules appends cache-buster and fails silently on unconfigured,
     globalThis.fetch = async () => ({ ok: false, status: 404 });
     const res404 = await loadOperatorRules('https://example.com/missing.csv');
     assert.equal(res404.status, 'error');
+    assert.equal(res404.error, 'HTTP 404');
     assert.deepEqual(res404.rules, []);
 
     globalThis.fetch = async () => {
@@ -96,6 +104,7 @@ test('loadOperatorRules appends cache-buster and fails silently on unconfigured,
     };
     const resErr = await loadOperatorRules('https://example.com/down.csv');
     assert.equal(resErr.status, 'error');
+    assert.match(resErr.error, /CORS|連線失敗/);
     assert.deepEqual(resErr.rules, []);
 
     globalThis.fetch = async () => ({
@@ -103,14 +112,15 @@ test('loadOperatorRules appends cache-buster and fails silently on unconfigured,
       text: async () => '<html><body>Sign in</body></html>',
     });
     const resHtml = await loadOperatorRules('https://example.com/login.csv');
-    assert.equal(resHtml.status, 'loaded_empty');
+    assert.equal(resHtml.status, 'error');
+    assert.match(resHtml.error, /網頁而非 CSV/);
     assert.deepEqual(resHtml.rules, []);
   } finally {
     globalThis.fetch = origFetch;
   }
 });
 
-test('matchOperatorRule enforces short ASCII word boundaries and respects customRecord priority', () => {
+test('matchOperatorRule enforces short ASCII word boundaries, whitespace stripping, and customRecord priority', () => {
   const rules = parseOperatorRulesCsv(MOCK_OP_CSV);
 
   // "HA" must NOT falsely match "Sha Tin" or "Harbour"
@@ -121,6 +131,11 @@ test('matchOperatorRule enforces short ASCII word boundaries and respects custom
   assert.equal(
     matchOperatorRule({ name: '海港中心', nameEn: 'Harbour Centre', operator: '', displayAddress: '' }, rules),
     null
+  );
+  // Whitespace-stripped matching ("TKOSpot" matches "TKO Spot")
+  assert.equal(
+    matchOperatorRule({ name: 'TKOSpot車場', nameEn: '', operator: '', displayAddress: '' }, rules)?.operator_id,
+    'link'
   );
   // Standalone "HA" matches cleanly
   assert.equal(

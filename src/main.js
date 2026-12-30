@@ -49,10 +49,12 @@ const state = {
   meters: [],
   metersUpdatedAt: '',
   customRows: [],
-  customSheetStatus: 'unconfigured', // 'unconfigured' | 'loaded' | 'loaded_empty' | 'error'
+  customSheetStatus: 'unconfigured', // 'unconfigured' | 'loaded' | 'loaded_empty' | 'invalid_url' | 'error'
+  customSheetError: '',
   customSheetUrl: loadCustomSheetUrl(),
   operatorRules: [],
   operatorRulesStatus: 'unconfigured',
+  operatorRulesError: '',
   operatorRulesUrl: loadOperatorRulesUrl(),
   settingsOpen: false,
   loadingData: true,
@@ -79,6 +81,7 @@ const themeToggleIcon = document.querySelector('#theme-toggle-icon');
 const searchSlot = document.querySelector('#search-bar-slot');
 const filterSlot = document.querySelector('#filter-bar-slot');
 const resultsEl = document.querySelector('#results-container');
+const statusFooterEl = document.querySelector('#status-footer');
 const navDrawerEl = document.querySelector('#nav-drawer');
 const settingsSlot = document.querySelector('#settings-modal-slot');
 const toastEl = document.querySelector('#toast');
@@ -139,6 +142,28 @@ function updateSubtitle() {
   const snapTime = formatSnapshotTimestamp(state.metersUpdatedAt);
   const tail = snapTime ? ` · ${snapTime}` : '';
   statusSubtitleEl.textContent = `${parts.join(' · ')}${customPart}${tail}`;
+}
+
+function renderStatusFooter() {
+  if (!statusFooterEl) return;
+  const lines = [
+    `<div class="status-footer-line tabular-nums">已載入：停車場 ${state.carparks.length} 個｜自訂商場 ${state.customRows.length} 個｜營運商通則 ${state.operatorRules.length} 條</div>`,
+  ];
+  if (state.customSheetError) {
+    lines.push(
+      `<div class="status-footer-error" role="status">⚠️ 自訂商場 CSV 異常：${escapeHtml(state.customSheetError)}</div>`
+    );
+  }
+  if (state.operatorRulesError) {
+    lines.push(
+      `<div class="status-footer-error" role="status">⚠️ 營運商通則 CSV 異常：${escapeHtml(state.operatorRulesError)}</div>`
+    );
+  } else if (state.operatorRulesStatus === 'unconfigured' && !state.customSheetError) {
+    lines.push(
+      '<div class="status-footer-hint">營運商通則未設定，可於右上角 ⚙️ 設定或 src/config.js 貼上 output=csv 連結</div>'
+    );
+  }
+  statusFooterEl.innerHTML = lines.join('');
 }
 
 function getNearbyItems() {
@@ -293,9 +318,11 @@ function renderSettings() {
     storedUrl: state.customSheetUrl,
     sheetStatus: state.customSheetStatus,
     sheetRowCount: state.customRows.length,
+    sheetError: state.customSheetError,
     operatorRulesUrl: state.operatorRulesUrl,
     operatorRulesStatus: state.operatorRulesStatus,
     operatorRulesCount: state.operatorRules.length,
+    operatorRulesError: state.operatorRulesError,
     async onSave({ customUrl, operatorRulesUrl }) {
       const cleanedCustom = String(customUrl || '').trim();
       const cleanedOp = String(operatorRulesUrl || '').trim();
@@ -310,16 +337,18 @@ function renderSettings() {
       ]);
       state.customRows = sheetRes.rows;
       state.customSheetStatus = sheetRes.status;
+      state.customSheetError = sheetRes.error || '';
       state.operatorRules = opRes.rules;
       state.operatorRulesStatus = opRes.status;
+      state.operatorRulesError = opRes.error || '';
       rebuildCarparks();
       renderAll();
 
       const parts = [];
       if (sheetRes.status === 'loaded') parts.push(`${sheetRes.rows.length} 筆精準記錄`);
-      else if (sheetRes.status === 'error') parts.push('data 連結讀取失敗');
+      else if (sheetRes.error) parts.push('data 連結有誤或讀取失敗');
       if (opRes.status === 'loaded') parts.push(`${opRes.rules.length} 條營運商通則`);
-      else if (opRes.status === 'error') parts.push('operator_rules 連結讀取失敗');
+      else if (opRes.error) parts.push('operator_rules 連結有誤或讀取失敗');
 
       showToast(parts.length > 0 ? `已更新：${parts.join('、')}` : '已儲存設定');
     },
@@ -334,8 +363,10 @@ function renderSettings() {
       ]);
       state.customRows = sheetRes.rows;
       state.customSheetStatus = sheetRes.status;
+      state.customSheetError = sheetRes.error || '';
       state.operatorRules = opRes.rules;
       state.operatorRulesStatus = opRes.status;
+      state.operatorRulesError = opRes.error || '';
       rebuildCarparks();
       renderAll();
       showToast('已清除本機覆蓋連結（重設為 config.js 預設值）');
@@ -350,6 +381,7 @@ function renderSettings() {
 
 function renderResults() {
   updateSubtitle();
+  renderStatusFooter();
   renderFilterBar(filterSlot, state, {
     onModeChange(mode) {
       state.mode = mode;
@@ -611,11 +643,19 @@ async function refreshData({ notifySuccess = false } = {}) {
   if (sheetSettled.status === 'fulfilled') {
     state.customRows = sheetSettled.value.rows;
     state.customSheetStatus = sheetSettled.value.status;
+    state.customSheetError = sheetSettled.value.error || '';
+  } else {
+    state.customSheetStatus = 'error';
+    state.customSheetError = sheetSettled.reason?.message || '讀取失敗';
   }
 
   if (opRulesSettled.status === 'fulfilled') {
     state.operatorRules = opRulesSettled.value.rules;
     state.operatorRulesStatus = opRulesSettled.value.status;
+    state.operatorRulesError = opRulesSettled.value.error || '';
+  } else {
+    state.operatorRulesStatus = 'error';
+    state.operatorRulesError = opRulesSettled.reason?.message || '讀取失敗';
   }
 
   if (mergedSettled.status === 'fulfilled') {

@@ -73,20 +73,35 @@ test('buildCacheBustedUrl and resolveEffectiveSheetUrl behave properly', () => {
   assert.equal(resolveEffectiveSheetUrl('https://example.com/a.csv'), 'https://example.com/a.csv');
 });
 
-test('loadCustomSheet fails silently when unconfigured, 404, network throws, or returns HTML', async () => {
+test('loadCustomSheet surfaces explicit errors on invalid /edit, 404, network throws, or HTML', async () => {
   const unconf = await loadCustomSheet('YOUR_GOOGLE_SHEET_CSV_URL');
   assert.equal(unconf.status, 'unconfigured');
+  assert.equal(unconf.error, '');
   assert.deepEqual(unconf.rows, []);
 
   const empty = await loadCustomSheet('', { defaultUrl: '' });
   assert.equal(empty.status, 'unconfigured');
+  assert.equal(empty.error, '');
   assert.deepEqual(empty.rows, []);
+
+  const editUrl = await loadCustomSheet(
+    'https://docs.google.com/spreadsheets/d/1ABC123/edit#gid=0'
+  );
+  assert.equal(editUrl.status, 'invalid_url');
+  assert.match(editUrl.error, /\/edit/);
+
+  const missingCsvParam = await loadCustomSheet(
+    'https://docs.google.com/spreadsheets/d/e/2PACX-123/pubhtml'
+  );
+  assert.equal(missingCsvParam.status, 'invalid_url');
+  assert.match(missingCsvParam.error, /output=csv/);
 
   const origFetch = globalThis.fetch;
   try {
     globalThis.fetch = async () => ({ ok: false, status: 404 });
     const res404 = await loadCustomSheet('https://example.com/missing.csv');
     assert.equal(res404.status, 'error');
+    assert.equal(res404.error, 'HTTP 404');
     assert.deepEqual(res404.rows, []);
 
     globalThis.fetch = async () => {
@@ -94,6 +109,7 @@ test('loadCustomSheet fails silently when unconfigured, 404, network throws, or 
     };
     const resThrow = await loadCustomSheet('https://example.com/down.csv');
     assert.equal(resThrow.status, 'error');
+    assert.match(resThrow.error, /CORS|連線失敗/);
     assert.deepEqual(resThrow.rows, []);
 
     globalThis.fetch = async () => ({
@@ -101,20 +117,26 @@ test('loadCustomSheet fails silently when unconfigured, 404, network throws, or 
       text: async () => '<html><body>Sign in</body></html>',
     });
     const resHtml = await loadCustomSheet('https://example.com/login.csv');
-    assert.equal(resHtml.status, 'loaded_empty');
+    assert.equal(resHtml.status, 'error');
+    assert.match(resHtml.error, /網頁而非 CSV/);
     assert.deepEqual(resHtml.rows, []);
   } finally {
     globalThis.fetch = origFetch;
   }
 });
 
-test('matchCustomRecord prioritizes exact park_id (case-insensitive) over match_name and supports bilingual names', () => {
+test('matchCustomRecord prioritizes park_id, supports |-aliases, whitespace stripping, address matching, and short ASCII boundaries', () => {
   const rows = parseCustomSheetCsv([
     'park_id,match_name,hourly_weekday,hourly_weekend,day_night_park,mall_promo,notes,updated_at',
     ', 希慎 , "關鍵字命中" , , , , ,',
     'TDC1P4, 希慎廣場 , "ID精準命中" , , , , ,',
     ', Lee Garden , "英文命中" , , , , ,',
     ', 禮頓 , "中文命中" , , , , ,',
+    ', 將軍澳中心|Park Central , "別名命中TKO" , , , , ,',
+    ', 新都城|MCP|Metro City , "別名命中MCP" , , , , ,',
+    ', V city , "去空白命中" , , , , ,',
+    ', 樂富廣場 , "地址命中" , , , , ,',
+    ', K11 , "短碼精準" , , , , ,',
   ].join('\n'));
 
   const hysan = { parkId: 'tdc1p4', name: '希慎廣場停車場', nameEn: 'Hysan Place Car Park' };
@@ -125,6 +147,30 @@ test('matchCustomRecord prioritizes exact park_id (case-insensitive) over match_
 
   const leighton = { parkId: 'tdc1p3', name: '禮頓中心停車場', nameEn: 'Leighton Centre Car Park' };
   assert.equal(matchCustomRecord(leighton, rows)?.hourly_weekday, '中文命中');
+
+  const parkCentralEn = { parkId: 'x1', name: '某商場', nameEn: 'Park Central Car Park' };
+  assert.equal(matchCustomRecord(parkCentralEn, rows)?.hourly_weekday, '別名命中TKO');
+
+  const mcp = { parkId: 'x2', name: 'MCP Central', nameEn: 'Metro City Plaza II' };
+  assert.equal(matchCustomRecord(mcp, rows)?.hourly_weekday, '別名命中MCP');
+
+  const vcity = { parkId: 'tdc331p1', name: 'Vcity 車站停車場', nameEn: 'Vcity Station Carpark' };
+  assert.equal(matchCustomRecord(vcity, rows)?.hourly_weekday, '去空白命中');
+
+  const lokfu = {
+    parkId: 'tdc14p4332',
+    name: '樂富生活創庫停車場',
+    nameEn: 'Lok Fu UNY Car Park',
+    displayAddress: '九龍橫頭磡聯合道198號樂富廣場',
+  };
+  assert.equal(matchCustomRecord(lokfu, rows)?.hourly_weekday, '地址命中');
+
+  // Short ASCII guard: K11 must NOT falsely match "Park 11"
+  const park11 = { parkId: 'osm_w212724398', name: '11號公園', nameEn: 'Park 11' };
+  assert.equal(matchCustomRecord(park11, rows), null);
+
+  const k11Musea = { parkId: 'k1', name: 'K11 MUSEA', nameEn: 'K11 MUSEA' };
+  assert.equal(matchCustomRecord(k11Musea, rows)?.hourly_weekday, '短碼精準');
 
   const other = { parkId: '999', name: '海港城', nameEn: 'Harbour City' };
   assert.equal(matchCustomRecord(other, rows), null);

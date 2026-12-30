@@ -15,8 +15,10 @@ function getStatusText(status, count, unit = '筆個人記錄') {
       return { text: `已套用 ${count} ${unit}`, cls: 'is-high' };
     case 'loaded_empty':
       return { text: '已讀取 CSV，但暫無有效資料列', cls: 'is-low' };
+    case 'invalid_url':
+      return { text: '連結格式錯誤（疑為 /edit）', cls: 'is-full' };
     case 'error':
-      return { text: '暫未能讀取連結，已靜默忽略', cls: 'is-full' };
+      return { text: '讀取失敗', cls: 'is-full' };
     default:
       return { text: '未設定', cls: 'is-unknown' };
   }
@@ -39,9 +41,11 @@ export function renderSettingsModal(container, {
   storedUrl,
   sheetStatus,
   sheetRowCount,
+  sheetError,
   operatorRulesUrl,
   operatorRulesStatus,
   operatorRulesCount,
+  operatorRulesError,
   onSave,
   onClear,
   onClose,
@@ -86,6 +90,7 @@ export function renderSettingsModal(container, {
             placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?output=csv"
             value="${escapeHtml(storedUrl || configDefault)}"
           >
+          ${sheetError ? `<p class="settings-error-note" role="alert">⚠️ ${escapeHtml(sheetError)}</p>` : ''}
 
           <div class="settings-status-row">
             <span class="settings-label">營運商通用規則（operator_rules）</span>
@@ -101,6 +106,7 @@ export function renderSettingsModal(container, {
             placeholder="https://docs.google.com/spreadsheets/d/e/.../pub?gid=...&single=true&output=csv"
             value="${escapeHtml(operatorRulesUrl || opConfigDefault)}"
           >
+          ${operatorRulesError ? `<p class="settings-error-note" role="alert">⚠️ ${escapeHtml(operatorRulesError)}</p>` : ''}
 
           <p class="settings-hint">
             於 Google Sheet 點選「檔案 → 共用 → 發布至網絡 → 選擇分頁 → 逗號分隔值 (.csv)」。精準商場記錄優先於營運商通則；連結僅儲存在此手機本機，或寫入 <code>src/config.js</code>。

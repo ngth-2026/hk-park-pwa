@@ -308,7 +308,7 @@ export function buildCarparkCardHtml(park, { isSelected = false } = {}) {
           ${hasCustomUpdated ? `<div class="custom-updated-at tabular-nums">自訂資料更新於：${escapeHtml(custom.updated_at)}</div>` : ''}
           ${operatorRuleBoxHtml}
         `
-            : '<span class="tariff-empty">暫無官方收費資料</span>'
+            : `<span class="tariff-empty">${isPrivate || park.nature !== 'government' ? '官方未提供收費（私營場）' : '官方未提供收費（政府場）'}</span>`
         }
       </div>
 

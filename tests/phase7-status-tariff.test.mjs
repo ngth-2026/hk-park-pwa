@@ -205,7 +205,7 @@ test('regenerated carparks_merged.json eliminates false CLOSED on major malls an
     vacancy: null,
   });
   assert.match(privHtml, /⚪ 狀態未知（請以現場為準）/);
-  assert.match(privHtml, /暫無官方收費資料/);
+  assert.match(privHtml, /官方未提供收費（私營場）/);
   assert.match(privHtml, /🔍 Google 查優惠/);
   assert.match(privHtml, /🅿️ 查 Parking L \/ 泊邊好/);
 });
