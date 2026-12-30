@@ -1,4 +1,4 @@
-const CACHE_NAME = 'hk-park-v11';
+const CACHE_NAME = 'hk-park-v12';
 const APP_SHELL = [
   './',
   './index.html',
@@ -11,7 +11,18 @@ const APP_SHELL = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL)).catch(() => {})
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        Promise.all(
+          APP_SHELL.map((entry) =>
+            fetch(entry, { cache: 'no-cache', credentials: 'same-origin' })
+              .then((res) => (res.ok ? cache.put(entry, res) : undefined))
+              .catch(() => {})
+          )
+        )
+      )
+      .catch(() => {})
   );
   self.skipWaiting();
 });
@@ -37,14 +48,14 @@ self.addEventListener('fetch', (event) => {
   // Skip cross-origin requests so live HK gov APIs and Google Sheet CSV are never served stale.
   if (url.origin !== self.location.origin) return;
 
-  // Network-first for HTML navigations and /data/ snapshots so Safari PWA gets fresh meters.json.
+  // Network-first for HTML navigations and /data/ snapshots so Safari PWA gets fresh HTML and meters.json.
   if (
     request.mode === 'navigate' ||
     request.headers.get('accept')?.includes('text/html') ||
     url.pathname.includes('/data/')
   ) {
     event.respondWith(
-      fetch(request)
+      fetch(request.url, { cache: 'no-cache', credentials: 'same-origin' })
         .then((response) => {
           if (response.ok) {
             const copy = response.clone();
