@@ -33,6 +33,8 @@ import {
   saveCustomSheetUrl,
   loadOperatorRulesUrl,
   saveOperatorRulesUrl,
+  loadGeminiApiKey,
+  saveGeminiApiKey,
 } from './utils/storage.js';
 import { mountSearchBar } from './ui/searchBar.js';
 import { renderFilterBar } from './ui/filterBar.js';
@@ -56,6 +58,7 @@ const state = {
   operatorRulesStatus: 'unconfigured',
   operatorRulesError: '',
   operatorRulesUrl: loadOperatorRulesUrl(),
+  geminiApiKey: loadGeminiApiKey(),
   settingsOpen: false,
   loadingData: true,
   mergedError: '',
@@ -323,6 +326,26 @@ function renderSettings() {
     operatorRulesStatus: state.operatorRulesStatus,
     operatorRulesCount: state.operatorRules.length,
     operatorRulesError: state.operatorRulesError,
+    geminiApiKey: state.geminiApiKey,
+    onSaveGeminiKey(rawKey) {
+      const cleaned = String(rawKey || '').trim();
+      state.geminiApiKey = cleaned;
+      saveGeminiApiKey(cleaned);
+      renderSettings();
+      if (!cleaned) {
+        showToast('已清除 Gemini API Key');
+      } else if (/^AIza/.test(cleaned)) {
+        showToast('已在本機儲存 Gemini API Key');
+      } else {
+        showToast('已儲存 Gemini API Key（提醒：一般以 AIza 開頭）');
+      }
+    },
+    onClearGeminiKey() {
+      state.geminiApiKey = '';
+      saveGeminiApiKey('');
+      renderSettings();
+      showToast('已清除 Gemini API Key');
+    },
     async onSave({ customUrl, operatorRulesUrl }) {
       const cleanedCustom = String(customUrl || '').trim();
       const cleanedOp = String(operatorRulesUrl || '').trim();

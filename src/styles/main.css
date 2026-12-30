@@ -1796,6 +1796,44 @@ html[data-theme="dark"] .toast {
   font-weight: 700;
 }
 
+.settings-gemini-section {
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.secret-input-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.gemini-key-input {
+  min-width: 0;
+  font-size: 16px;
+}
+
+.secret-toggle-btn {
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1.5px solid var(--border-strong);
+  background: var(--surface-subtle);
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.secret-toggle-btn:active {
+  background: var(--surface-pressed);
+}
+
 /* Diagnostic Status Footer */
 .status-footer {
   max-width: var(--container-max);

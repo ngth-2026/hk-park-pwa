@@ -1,4 +1,5 @@
 import { escapeHtml } from '../utils/format.js';
+import { maskApiKey } from '../utils/storage.js';
 import { CUSTOM_CSV_TEMPLATE } from '../api/customSheet.js';
 import { OPERATOR_RULES_CSV_TEMPLATE } from '../api/operatorRules.js';
 import { searchDestinations } from '../api/geocode.js';
@@ -46,8 +47,11 @@ export function renderSettingsModal(container, {
   operatorRulesStatus,
   operatorRulesCount,
   operatorRulesError,
+  geminiApiKey,
   onSave,
   onClear,
+  onSaveGeminiKey,
+  onClearGeminiKey,
   onClose,
   onNotify,
 }) {
@@ -58,6 +62,11 @@ export function renderSettingsModal(container, {
 
   const badge = getStatusText(sheetStatus, sheetRowCount, '筆個人記錄');
   const opBadge = getStatusText(operatorRulesStatus, operatorRulesCount, '條通則');
+  const trimmedKey = String(geminiApiKey || '').trim();
+  const hasGeminiKey = Boolean(trimmedKey);
+  const geminiBadgeText = hasGeminiKey
+    ? `已設定（${maskApiKey(trimmedKey)}）`
+    : '未設定';
   const configDefault =
     CUSTOM_SHEET_CSV_URL && CUSTOM_SHEET_CSV_URL !== DEFAULT_SHEET_PLACEHOLDER
       ? CUSTOM_SHEET_CSV_URL
@@ -71,7 +80,7 @@ export function renderSettingsModal(container, {
     <div class="modal-backdrop" id="settings-backdrop" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
       <div class="settings-modal">
         <div class="settings-header">
-          <h2 id="settings-modal-title" class="settings-title">個人 Google Sheet 設定</h2>
+          <h2 id="settings-modal-title" class="settings-title">個人資料與 API 設定</h2>
           <button id="settings-close-btn" class="nav-close-btn" type="button" aria-label="關閉設定">×</button>
         </div>
 
@@ -117,6 +126,42 @@ export function renderSettingsModal(container, {
             <button id="settings-clear-btn" class="action-btn is-secondary" type="button">清除覆蓋</button>
           </div>
 
+          <section class="settings-gemini-section" aria-label="Gemini API Key 設定">
+            <div class="settings-status-row">
+              <span class="settings-label">✨ Gemini API Key</span>
+              <span id="gemini-key-status-badge" class="nav-drawer-badge ${hasGeminiKey ? 'is-high' : 'is-unknown'}">${escapeHtml(geminiBadgeText)}</span>
+            </div>
+
+            <label for="gemini-api-key-input" class="settings-field-label">Gemini API Key</label>
+            <div class="secret-input-row">
+              <input
+                id="gemini-api-key-input"
+                class="settings-input gemini-key-input"
+                type="password"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
+                placeholder="貼上 AIza... 開頭的 Gemini API Key"
+                value="${escapeHtml(trimmedKey)}"
+              >
+              <button
+                id="gemini-key-toggle-btn"
+                class="secret-toggle-btn"
+                type="button"
+                aria-pressed="false"
+                aria-label="顯示或隱藏 API Key"
+              >顯示</button>
+            </div>
+            <p class="settings-hint">
+              API Key 僅儲存在你的手機瀏覽器本機（<code>localStorage</code>），不會上傳至 GitHub 或任何第三方伺服器。
+            </p>
+            <div class="settings-actions">
+              <button id="gemini-key-save-btn" class="action-btn" type="button">儲存 API Key</button>
+              <button id="gemini-key-clear-btn" class="action-btn is-secondary" type="button">清除 Key</button>
+            </div>
+          </section>
+
           <details class="coord-helper-details" id="coord-helper-details">
             <summary class="coord-helper-summary">📍 新增私營車場：快速查座標小工具</summary>
             <div class="coord-helper-body">
@@ -152,6 +197,8 @@ export function renderSettingsModal(container, {
   const backdrop = container.querySelector('#settings-backdrop');
   const input = container.querySelector('#sheet-url-input');
   const opInput = container.querySelector('#operator-rules-url-input');
+  const geminiInput = container.querySelector('#gemini-api-key-input');
+  const geminiToggleBtn = container.querySelector('#gemini-key-toggle-btn');
   const coordForm = container.querySelector('#coord-search-form');
   const coordInput = container.querySelector('#coord-query-input');
   const coordResults = container.querySelector('#coord-results');
@@ -170,6 +217,22 @@ export function renderSettingsModal(container, {
 
   container.querySelector('#settings-clear-btn')?.addEventListener('click', () => {
     onClear();
+  });
+
+  geminiToggleBtn?.addEventListener('click', () => {
+    if (!geminiInput) return;
+    const nextVisible = geminiInput.type === 'password';
+    geminiInput.type = nextVisible ? 'text' : 'password';
+    geminiToggleBtn.textContent = nextVisible ? '隱藏' : '顯示';
+    geminiToggleBtn.setAttribute('aria-pressed', String(nextVisible));
+  });
+
+  container.querySelector('#gemini-key-save-btn')?.addEventListener('click', () => {
+    onSaveGeminiKey?.(geminiInput?.value || '');
+  });
+
+  container.querySelector('#gemini-key-clear-btn')?.addEventListener('click', () => {
+    onClearGeminiKey?.();
   });
 
   container.querySelector('#settings-download-tpl-btn')?.addEventListener('click', () => {

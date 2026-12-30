@@ -4,6 +4,7 @@ const KEYS = {
   radius: 'hk_park_radius_v1',
   customSheetUrl: 'hk_park_custom_sheet_url_v1',
   operatorRulesUrl: 'hk_park_operator_rules_url_v1',
+  geminiApiKey: 'hk_park_gemini_api_key_v1',
 };
 
 const MAX_RECENT = 6;
@@ -129,4 +130,33 @@ export function saveOperatorRulesUrl(url) {
   } catch {
     // ignore
   }
+}
+
+export function loadGeminiApiKey() {
+  try {
+    const val = window.localStorage.getItem(KEYS.geminiApiKey);
+    return val ? val.trim() : '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveGeminiApiKey(apiKey) {
+  try {
+    const trimmed = String(apiKey || '').trim();
+    if (!trimmed) {
+      window.localStorage.removeItem(KEYS.geminiApiKey);
+    } else {
+      window.localStorage.setItem(KEYS.geminiApiKey, trimmed);
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function maskApiKey(apiKey) {
+  const s = String(apiKey || '').trim();
+  if (!s) return '';
+  if (s.length >= 10) return `${s.slice(0, 4)}…${s.slice(-4)}`;
+  return '••••';
 }
