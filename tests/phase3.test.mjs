@@ -10,7 +10,11 @@ import {
   matchCustomRecord,
   applyCustomRecords,
 } from '../src/api/customSheet.js';
+import { CUSTOM_SHEET_CSV_URL } from '../src/config.js';
 import { buildCarparkCardHtml } from '../src/ui/parkingCard.js';
+
+const EXPECTED_SHEET_URL =
+  'https://docs.google.com/spreadsheets/d/e/2PACX-1vQ9oyW_oFeWLWDCt0teImg_kKerpgiIHxnIrZ_bJOhawNXWlAgE6d4IpgpnzIxX3NGgfuKuYr42ixq-/pub?gid=0&single=true&output=csv';
 
 const MOCK_CSV = [
   '\uFEFFpark_id,match_name,hourly_weekday,hourly_weekend,day_night_park,mall_promo,notes,updated_at',
@@ -49,6 +53,12 @@ test('parseCustomSheetCsv rejects HTML pages cleanly', () => {
 });
 
 test('buildCacheBustedUrl and resolveEffectiveSheetUrl behave properly', () => {
+  assert.equal(CUSTOM_SHEET_CSV_URL, EXPECTED_SHEET_URL);
+  assert.equal(resolveEffectiveSheetUrl(''), CUSTOM_SHEET_CSV_URL);
+  assert.equal(
+    buildCacheBustedUrl(CUSTOM_SHEET_CSV_URL, 999),
+    `${EXPECTED_SHEET_URL}&t=999`
+  );
   assert.equal(
     buildCacheBustedUrl('https://docs.google.com/spreadsheets/d/e/123/pub?output=csv', 999),
     'https://docs.google.com/spreadsheets/d/e/123/pub?output=csv&t=999'
@@ -57,8 +67,8 @@ test('buildCacheBustedUrl and resolveEffectiveSheetUrl behave properly', () => {
     buildCacheBustedUrl('https://example.com/data.csv', 999),
     'https://example.com/data.csv?t=999'
   );
-  assert.equal(resolveEffectiveSheetUrl('YOUR_GOOGLE_SHEET_CSV_URL'), '');
-  assert.equal(resolveEffectiveSheetUrl(''), '');
+  assert.equal(resolveEffectiveSheetUrl('YOUR_GOOGLE_SHEET_CSV_URL', ''), '');
+  assert.equal(resolveEffectiveSheetUrl('', ''), '');
   assert.equal(resolveEffectiveSheetUrl('javascript:alert(1)'), '');
   assert.equal(resolveEffectiveSheetUrl('https://example.com/a.csv'), 'https://example.com/a.csv');
 });
@@ -68,7 +78,7 @@ test('loadCustomSheet fails silently when unconfigured, 404, network throws, or 
   assert.equal(unconf.status, 'unconfigured');
   assert.deepEqual(unconf.rows, []);
 
-  const empty = await loadCustomSheet('');
+  const empty = await loadCustomSheet('', { defaultUrl: '' });
   assert.equal(empty.status, 'unconfigured');
   assert.deepEqual(empty.rows, []);
 

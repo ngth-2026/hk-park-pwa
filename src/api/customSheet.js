@@ -140,8 +140,8 @@ export function buildCacheBustedUrl(rawUrl, timestamp = Date.now()) {
   return `${url}${sep}t=${timestamp}`;
 }
 
-export function resolveEffectiveSheetUrl(urlOverride) {
-  const candidate = String(urlOverride ?? '').trim() || String(CUSTOM_SHEET_CSV_URL || '').trim();
+export function resolveEffectiveSheetUrl(urlOverride, defaultUrl = CUSTOM_SHEET_CSV_URL) {
+  const candidate = String(urlOverride ?? '').trim() || String(defaultUrl || '').trim();
   if (!candidate || candidate === DEFAULT_SHEET_PLACEHOLDER) {
     return '';
   }
@@ -155,8 +155,8 @@ export function resolveEffectiveSheetUrl(urlOverride) {
  * Fetch and parse the configured Google Sheet CSV silently.
  * Never throws or breaks government/OSM carpark rendering when unconfigured or unreachable.
  */
-export async function loadCustomSheet(urlOverride) {
-  const effectiveUrl = resolveEffectiveSheetUrl(urlOverride);
+export async function loadCustomSheet(urlOverride, { defaultUrl = CUSTOM_SHEET_CSV_URL } = {}) {
+  const effectiveUrl = resolveEffectiveSheetUrl(urlOverride, defaultUrl);
   if (!effectiveUrl) {
     return { rows: [], status: 'unconfigured', url: '' };
   }
